@@ -234,38 +234,15 @@ async function queryNotionPublishedPages() {
 async function syncNotionAnnouncements() {
   const target = path.join(dataDir, 'announcements.json')
   if (!NOTION_TOKEN || !NOTION_DATABASE_ID) {
-    console.log('[sync] NOTION_TOKEN or NOTION_DATABASE_ID not set; writing default announcements.')
-    const sample = {
+    console.log('[sync] NOTION_TOKEN or NOTION_DATABASE_ID not set; writing empty announcements list.')
+    const emptyState = {
       generatedAt: new Date().toISOString(),
       source: 'default_fallback',
       syncStatus: 'not_configured',
       syncError: '尚未設定 GitHub Actions Secrets（NOTION_TOKEN 或 NOTION_DATABASE_ID）',
-      items: [
-        {
-          id: 'welcome-1',
-          title: '歡迎使用國立宜蘭大學學生會社務部系統（請設定 Notion Secrets 同步真實公告）',
-          category: '系統公告',
-          pinned: true,
-          order: 20,
-          date: new Date().toISOString().slice(0, 10),
-          summary: '尚未設定 GitHub Actions Secrets（NOTION_TOKEN / NOTION_DATABASE_ID），目前顯示預設範例公告。',
-          content: '尚未偵測到 Notion 同步金鑰，請管理員前往 GitHub Repo Settings -> Secrets and variables -> Actions 填入 NOTION_TOKEN 與 NOTION_DATABASE_ID，即可由 Notion「社務部系統公告資料庫」自由管理並同步公告。',
-          blocks: []
-        },
-        {
-          id: 'reimburse-guide',
-          title: '社團補助經費核銷流程說明（紙本作業）',
-          category: '核銷說明',
-          pinned: true,
-          order: 10,
-          date: new Date().toISOString().slice(0, 10),
-          summary: '補助經費核銷作業統一採紙本送件，請於活動結束後兩週內檢附發票／收據與成果報告送交社務部。',
-          content: '【補助經費核銷流程】\n1. 線上填寫補助申請後，下載系統自動產製的 PDF 申請單列印並完成社團負責人簽章。\n2. 活動結束後，請整理合格憑證（統一發票需打學校統編，收據需有免用統一發票章與負責人私章）及活動成果照片。\n3. 將紙本核銷文件送交學生會社務部審核，您可隨時登入本系統查詢「核銷狀態」與「結案顯示」。',
-          blocks: []
-        }
-      ]
+      items: []
     }
-    fs.writeFileSync(target, JSON.stringify(sample, null, 2), 'utf-8')
+    fs.writeFileSync(target, JSON.stringify(emptyState, null, 2), 'utf-8')
     return
   }
 
