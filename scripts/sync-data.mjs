@@ -5,8 +5,17 @@ const GAS_API_URL =
   process.env.NUXT_PUBLIC_GAS_API_URL ||
   'https://script.google.com/macros/s/AKfycbxZmDo7-E7Ed4Cwcd9jlRZjRWy3bY_2CtfM2s7IRJkH6MFTwXXAU7gKkjlu9HGcUSXH7A/exec'
 
-const NOTION_TOKEN = process.env.NOTION_TOKEN || ''
-const NOTION_DATABASE_ID = process.env.NOTION_DATABASE_ID || ''
+function extractNotionId(raw) {
+  const s = String(raw || '').trim()
+  if (!s) return ''
+  // 支援完整 Notion URL（含 ?v=...）或 UUID，擷取前一個 32 碼十六進位 ID
+  const clean = s.split('?')[0].split('#')[0]
+  const hexMatches = clean.replace(/-/g, '').match(/[0-9a-fA-F]{32}/g)
+  return hexMatches && hexMatches.length > 0 ? hexMatches[hexMatches.length - 1] : s
+}
+
+const NOTION_TOKEN = String(process.env.NOTION_TOKEN || '').trim()
+const NOTION_DATABASE_ID = extractNotionId(process.env.NOTION_DATABASE_ID || '')
 
 const dataDir = path.resolve('public/data')
 const notionImgDir = path.resolve('public/images/notion')
@@ -147,10 +156,21 @@ async function fetchPageBlocks(pageId) {
   return blocks
 }
 
+async function readNotionErrText(res) {
+  try {
+    const j = await res.json()
+    return `${res.status} (${j.code || 'error'}: ${j.message || 'unknown'})`
+  } catch {
+    return String(res.status)
+  }
+}
+
 async function queryNotionPublishedPages() {
   const queryBody = JSON.stringify({
     filter: { property: '狀態', select: { equals: '已發布' } }
   })
+  const errs = []
+
   // 1. 優先嘗試經典 Database Query (Notion-Version: 2022-06-28)
   const res = await fetchWithBackoff(`https://api.notion.com/v1/databases/${NOTION_DATABASE_ID}/query`, {
     method: 'POST',
@@ -164,34 +184,51 @@ async function queryNotionPublishedPages() {
   if (res.ok) {
     return await res.json()
   }
+  errs.push(`db-query-2022: ${await readNotionErrText(res)}`)
 
-  // 2. 若遇到新版多資料來源資料庫錯誤 (HTTP 400)，改以 2025-09-03 取得 data_source_id 後查詢
-  if (res.status === 400) {
-    const dbRes = await fetchWithBackoff(`https://api.notion.com/v1/databases/${NOTION_DATABASE_ID}`, {
-      headers: {
-        Authorization: `Bearer ${NOTION_TOKEN}`,
-        'Notion-Version': '2025-09-03'
-      }
-    })
-    if (dbRes.ok) {
-      const dbInfo = await dbRes.json()
-      const dsId = dbInfo.data_sources?.[0]?.id
-      if (dsId) {
-        const dsRes = await fetchWithBackoff(`https://api.notion.com/v1/data_sources/${dsId}/query`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${NOTION_TOKEN}`,
-            'Notion-Version': '2025-09-03',
-            'Content-Type': 'application/json'
-          },
-          body: queryBody
-        })
-        if (dsRes.ok) return await dsRes.json()
-      }
+  // 2. 若遇到新版多資料來源資料庫，改以 2025-09-03 取得 data_source_id 後查詢
+  const dbRes = await fetchWithBackoff(`https://api.notion.com/v1/databases/${NOTION_DATABASE_ID}`, {
+    headers: {
+      Authorization: `Bearer ${NOTION_TOKEN}`,
+      'Notion-Version': '2025-09-03'
     }
+  })
+  if (dbRes.ok) {
+    const dbInfo = await dbRes.json()
+    const dsId = dbInfo.data_sources?.[0]?.id
+    if (dsId) {
+      const dsRes = await fetchWithBackoff(`https://api.notion.com/v1/data_sources/${dsId}/query`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${NOTION_TOKEN}`,
+          'Notion-Version': '2025-09-03',
+          'Content-Type': 'application/json'
+        },
+        body: queryBody
+      })
+      if (dsRes.ok) return await dsRes.json()
+      errs.push(`ds-query-resolved: ${await readNotionErrText(dsRes)}`)
+    }
+  } else {
+    errs.push(`db-get-2025: ${await readNotionErrText(dbRes)}`)
   }
 
-  throw new Error(`Notion HTTP ${res.status}`)
+  // 3. 相容直接將 data_source_id 填入 NOTION_DATABASE_ID 的情況
+  const directDsRes = await fetchWithBackoff(`https://api.notion.com/v1/data_sources/${NOTION_DATABASE_ID}/query`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${NOTION_TOKEN}`,
+      'Notion-Version': '2025-09-03',
+      'Content-Type': 'application/json'
+    },
+    body: queryBody
+  })
+  if (directDsRes.ok) {
+    return await directDsRes.json()
+  }
+  errs.push(`ds-query-direct: ${await readNotionErrText(directDsRes)}`)
+
+  throw new Error(`Notion API 查詢失敗 -> ${errs.join(' | ')}`)
 }
 
 async function syncNotionAnnouncements() {
@@ -201,6 +238,8 @@ async function syncNotionAnnouncements() {
     const sample = {
       generatedAt: new Date().toISOString(),
       source: 'default_fallback',
+      syncStatus: 'not_configured',
+      syncError: '尚未設定 GitHub Actions Secrets（NOTION_TOKEN 或 NOTION_DATABASE_ID）',
       items: [
         {
           id: 'welcome-1',
@@ -271,10 +310,40 @@ async function syncNotionAnnouncements() {
       return String(b.date).localeCompare(String(a.date))
     })
 
-    fs.writeFileSync(target, JSON.stringify({ generatedAt: new Date().toISOString(), source: 'notion', items }, null, 2), 'utf-8')
+    fs.writeFileSync(
+      target,
+      JSON.stringify(
+        { generatedAt: new Date().toISOString(), source: 'notion', syncStatus: 'ok', syncError: '', items },
+        null,
+        2
+      ),
+      'utf-8'
+    )
     console.log(`[sync] Synced ${items.length} Notion announcements -> ${target}`)
   } catch (err) {
-    console.warn(`[sync] Notion sync failed: ${err.message}`)
+    console.error(`[sync] Notion sync failed: ${err.message}`)
+    let existingItems = []
+    try {
+      if (fs.existsSync(target)) {
+        const prev = JSON.parse(fs.readFileSync(target, 'utf-8'))
+        if (Array.isArray(prev.items)) existingItems = prev.items
+      }
+    } catch {}
+    fs.writeFileSync(
+      target,
+      JSON.stringify(
+        {
+          generatedAt: new Date().toISOString(),
+          source: 'notion_error',
+          syncStatus: 'error',
+          syncError: err.message,
+          items: existingItems
+        },
+        null,
+        2
+      ),
+      'utf-8'
+    )
   }
 }
 

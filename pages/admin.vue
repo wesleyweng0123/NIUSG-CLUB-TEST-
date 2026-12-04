@@ -12,6 +12,12 @@
     </div>
 
     <div v-if="toast" class="alert alert-info">{{ toast }}</div>
+    <div v-if="notionSyncError" class="alert alert-error">
+      <strong>⚠️ Notion 公告同步異常：</strong>{{ notionSyncError }}
+      <div style="margin-top: 6px; font-size: 0.86rem;">
+        請確認：(1) Notion「社務部系統公告資料庫」右上角 <code>••• → Connections</code> 已加入您的 Integration；(2) GitHub Repo Secrets 中的 <code>NOTION_TOKEN</code> 與 <code>NOTION_DATABASE_ID</code>（<code>42c39d98e883812b824ee2f88e9a9fd5</code>）正確無誤。
+      </div>
+    </div>
 
     <div v-if="!isAdmin" class="alert alert-error">
       權限不足：本頁面僅限 <code>Admin_Whitelist</code> 中的社務部幹部登入使用。
@@ -566,9 +572,11 @@
 <script setup lang="ts">
 const { isAdmin } = useAuth()
 const { callGas } = useGasApi()
+const { fetchAnnouncements } = useStaticData()
 
 const tab = ref<'accounts' | 'subsidies' | 'loans' | 'consults' | 'clubs' | 'usage' | 'guide'>('accounts')
 const toast = ref('')
+const notionSyncError = ref('')
 const syncing = ref(false)
 const savingNotice = ref(false)
 const usageLoading = ref(false)
@@ -596,7 +604,15 @@ const data = reactive<any>({
 
 async function loadDashboard() {
   if (!isAdmin.value) return
-  const res = await callGas<any>('adminGetDashboard')
+  const [res, ann] = await Promise.all([
+    callGas<any>('adminGetDashboard'),
+    fetchAnnouncements().catch(() => null)
+  ])
+  if (ann?.syncStatus === 'error' && ann?.syncError) {
+    notionSyncError.value = ann.syncError
+  } else {
+    notionSyncError.value = ''
+  }
   Object.assign(data, res)
   noticeDraft.value = res.consultationNotice || ''
   ;(res.clubs || []).forEach((cl: any) => {
