@@ -473,7 +473,7 @@
               </span>
             </div>
             <p style="margin: 0; font-size: 0.88rem; color: var(--muted);">
-              ※ <strong>GitHub Pages 每月流量（100 GB 上限）</strong>與 <strong>Notion 工作區總檔案空間（10 GB 上限）</strong>因官方未開放查詢 API，無法直接顯示於此；Notion 容量可於 Notion 左側「Settings → Billing / Plan」查看。
+              ※ <strong>GitHub Pages 每月流量（100 GB 上限）</strong>、<strong>Notion 工作區總檔案空間（10 GB 上限）</strong>與 <strong>Google OAuth 權杖授予頻率（每日 10,000 次上限，每日重設）</strong>因未開放直接查詢 API，無法顯示於此；Notion 容量可至 Notion 左側「Settings → Billing / Plan」查看，OAuth 流量可至 Google Cloud Console →「Google Auth Platform → 總覽」查看。
             </p>
           </section>
         </template>
