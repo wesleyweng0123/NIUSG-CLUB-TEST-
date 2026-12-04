@@ -24,6 +24,7 @@
         <button class="tab-btn" :class="{ active: tab === 'loans' }" @click="tab = 'loans'">器材借用 ({{ data.loans.length }})</button>
         <button class="tab-btn" :class="{ active: tab === 'consults' }" @click="tab = 'consults'">諮詢預約 ({{ data.consultations.length }})</button>
         <button class="tab-btn" :class="{ active: tab === 'clubs' }" @click="tab = 'clubs'">社團與活動管理 ({{ data.clubs.length }}/{{ data.clubEvents.length }})</button>
+        <button class="tab-btn" :class="{ active: tab === 'usage' }" @click="tab = 'usage'">📊 系統用量監控</button>
         <button class="tab-btn" :class="{ active: tab === 'guide' }" @click="tab = 'guide'">📖 Notion 與內容維護指南</button>
       </div>
 
@@ -326,7 +327,159 @@
         </section>
       </div>
 
-      <!-- 6. Notion 與內容維護指南 -->
+      <!-- 6. 系統用量與額度監控 -->
+      <div v-if="tab === 'usage'">
+        <section class="card" style="border-left: 4px solid var(--warning); background: #fffbeb;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <h2 style="margin: 0 0 6px; color: #92400e;">⚠️ 請勿頻繁重複點擊查詢（點擊後才讀取，不做背景輪詢）</h2>
+              <p style="margin: 0 0 8px; font-size: 0.9rem; color: #78350f;">
+                為節省免費額度，系統不會在進入後台時自動查詢用量；<strong>建議每日巡檢或發現異常時查詢 1～2 次即可</strong>，點擊後按鈕將鎖定 10 秒防止連按。
+              </p>
+              <div style="font-size: 0.86rem; color: #78350f;">
+                <strong>每次點擊「查詢最新系統用量」消耗額度：</strong>
+                <ul style="margin: 4px 0 0; padding-left: 18px;">
+                  <li>Apps Script 外部請求（<code>UrlFetch</code>）：約 <strong>3 次</strong>（每日免費上限 20,000 次，佔 0.015%）</li>
+                  <li>GitHub API 請求：<strong>2 次</strong>（已設 <code>GITHUB_PAT</code> 上限 5,000 次／小時；未設定僅 60 次／小時）</li>
+                  <li>Apps Script 執行時間：約 <strong>0.5 秒</strong>（上限 6 分鐘）</li>
+                  <li>Gmail 每日寄信額度 &amp; Google Drive 容量：<strong>0 消耗</strong></li>
+                </ul>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
+              <button
+                class="btn"
+                :disabled="usageLoading || usageCooldown > 0"
+                @click="fetchSystemUsage"
+              >
+                {{ usageLoading ? '讀取中...' : (usageCooldown > 0 ? `請稍候 (${usageCooldown}s)` : '🔍 查詢最新系統用量') }}
+              </button>
+              <small v-if="usageData?.checkedAt" style="color: #78350f;">
+                上次查詢：{{ new Date(usageData.checkedAt).toLocaleString('zh-TW') }}
+              </small>
+            </div>
+          </div>
+        </section>
+
+        <div v-if="usageError" class="alert alert-error">{{ usageError }}</div>
+
+        <div v-if="!usageData && !usageLoading" class="card" style="color: var(--muted); text-align: center; padding: 36px 20px;">
+          尚未執行查詢。請閱讀上方消耗說明後，點擊右上角「<strong>🔍 查詢最新系統用量</strong>」取得即時數據。
+        </div>
+
+        <template v-if="usageData">
+          <div class="grid-2">
+            <!-- Gmail 每日寄信額度 -->
+            <section class="card">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0;">✉️ Gmail 每日寄信額度</h3>
+                <span class="badge badge-blue">剩餘 {{ usageData.email.remaining }} 封</span>
+              </div>
+              <p style="margin: 8px 0 6px; font-size: 0.9rem; color: var(--muted);">
+                今日已用 <strong>{{ usageData.email.used }}</strong> / {{ usageData.email.limit }} 封（每日重設）
+              </p>
+              <div style="height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
+                <div :style="{ width: usagePercent(usageData.email.used, usageData.email.limit) + '%', height: '100%', background: usageColor(usagePercent(usageData.email.used, usageData.email.limit)) }"></div>
+              </div>
+            </section>
+
+            <!-- Google Drive 空間 -->
+            <section class="card">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0;">💾 Google Drive 總空間</h3>
+                <span class="badge badge-blue">剩餘 {{ usageData.drive.remainingGB }} GB</span>
+              </div>
+              <p style="margin: 8px 0 6px; font-size: 0.9rem; color: var(--muted);">
+                已用 <strong>{{ usageData.drive.usedMB }} MB</strong> / {{ usageData.drive.limitGB }} GB（{{ usageData.drive.percent }}%，含 Gmail；PDF 與活動圖 180 天自動清理）
+              </p>
+              <div style="height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
+                <div :style="{ width: usageData.drive.percent + '%', height: '100%', background: usageColor(usageData.drive.percent) }"></div>
+              </div>
+            </section>
+
+            <!-- Google Sheets 儲存格數 -->
+            <section class="card">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0;">📊 Google Sheets 儲存格</h3>
+                <span class="badge badge-green">總資料 {{ usageData.sheets.totalRecords }} 筆</span>
+              </div>
+              <p style="margin: 8px 0 6px; font-size: 0.9rem; color: var(--muted);">
+                已配置 <strong>{{ usageData.sheets.allocatedCells.toLocaleString() }}</strong> / 10,000,000 格（{{ usagePercent(usageData.sheets.allocatedCells, usageData.sheets.cellsLimit) }}%）
+              </p>
+              <div style="height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
+                <div :style="{ width: Math.max(1, usagePercent(usageData.sheets.allocatedCells, usageData.sheets.cellsLimit)) + '%', height: '100%', background: usageColor(usagePercent(usageData.sheets.allocatedCells, usageData.sheets.cellsLimit)) }"></div>
+              </div>
+              <details style="margin-top: 10px; font-size: 0.85rem;">
+                <summary style="cursor: pointer; color: var(--primary);">檢視各資料表筆數明細</summary>
+                <div class="table-wrap" style="margin-top: 8px;">
+                  <table>
+                    <thead><tr><th>分頁名稱</th><th>資料筆數</th><th>配置格數</th></tr></thead>
+                    <tbody>
+                      <tr v-for="b in usageData.sheets.breakdown" :key="b.name">
+                        <td><code>{{ b.name }}</code></td>
+                        <td>{{ b.records }}</td>
+                        <td>{{ b.cells.toLocaleString() }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </section>
+
+            <!-- GitHub Repo 與建置次數 -->
+            <section class="card">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0;">🐙 GitHub Repo 與 Pages 建置</h3>
+                <span class="badge" :class="usageData.github.ok ? 'badge-green' : 'badge-yellow'">
+                  {{ usageData.github.ok ? (usageData.github.hasPat ? '已設 PAT' : '未設 PAT') : '查詢受限' }}
+                </span>
+              </div>
+              <template v-if="usageData.github.ok">
+                <p style="margin: 8px 0 6px; font-size: 0.9rem; color: var(--muted);">
+                  Repo 體積：<strong>{{ usageData.github.repoSizeMB }} MB</strong> / 1,024 MB（建議 ≤ 1 GB，硬上限 5 GB）
+                </p>
+                <div style="height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-bottom: 10px;">
+                  <div :style="{ width: Math.max(1, usagePercent(usageData.github.repoSizeMB, usageData.github.repoSoftLimitMB)) + '%', height: '100%', background: usageColor(usagePercent(usageData.github.repoSizeMB, usageData.github.repoSoftLimitMB)) }"></div>
+                </div>
+                <p style="margin: 6px 0 6px; font-size: 0.9rem; color: var(--muted);">
+                  過去 1 小時建置：<strong>{{ usageData.github.buildsLastHour }}</strong> / {{ usageData.github.hourlyBuildLimit }} 次（軟上限）
+                </p>
+                <div style="height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
+                  <div :style="{ width: usagePercent(usageData.github.buildsLastHour, usageData.github.hourlyBuildLimit) + '%', height: '100%', background: usageColor(usagePercent(usageData.github.buildsLastHour, usageData.github.hourlyBuildLimit)) }"></div>
+                </div>
+                <div v-if="usageData.github.latestRun" style="margin-top: 8px; font-size: 0.84rem; color: var(--muted);">
+                  最近部署：<strong>{{ usageData.github.latestRun.conclusion || usageData.github.latestRun.status }}</strong>
+                  （{{ new Date(usageData.github.latestRun.created_at).toLocaleString('zh-TW') }}）
+                  <a :href="usageData.github.latestRun.html_url" target="_blank" rel="noopener">查看紀錄 ↗</a>
+                </div>
+              </template>
+              <div v-else class="alert alert-error" style="margin-top: 10px; margin-bottom: 0;">
+                {{ usageData.github.error || '無法讀取 GitHub API' }}
+              </div>
+            </section>
+          </div>
+
+          <!-- Apps Script 狀態與官方未提供 API 項目說明 -->
+          <section class="card">
+            <h3 style="margin-top: 0;">⚙️ Apps Script 配額狀態與其他平台說明</h3>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
+              <span class="badge badge-blue">排程觸發器：{{ usageData.appsScript.triggersCount }} / {{ usageData.appsScript.triggersLimit }}</span>
+              <span class="badge badge-blue">今日 UrlFetch 累計：{{ usageData.appsScript.urlFetchToday }} / {{ usageData.appsScript.urlFetchLimit.toLocaleString() }}</span>
+              <span class="badge" :class="usageData.appsScript.pendingDeploy ? 'badge-yellow' : 'badge-green'">
+                {{ usageData.appsScript.pendingDeploy ? '尚有待補發網站更新' : '網站佇列已同步' }}
+              </span>
+              <span v-if="usageData.appsScript.cooldownRemainSec > 0" class="badge badge-yellow">
+                部署冷卻剩餘：{{ usageData.appsScript.cooldownRemainSec }} 秒
+              </span>
+            </div>
+            <p style="margin: 0; font-size: 0.88rem; color: var(--muted);">
+              ※ <strong>GitHub Pages 每月流量（100 GB 上限）</strong>與 <strong>Notion 工作區總檔案空間（10 GB 上限）</strong>因官方未開放查詢 API，無法直接顯示於此；Notion 容量可於 Notion 左側「Settings → Billing / Plan」查看。
+            </p>
+          </section>
+        </template>
+      </div>
+
+      <!-- 7. Notion 與內容維護指南 -->
       <section v-if="tab === 'guide'" class="card">
         <h2 style="margin-top: 0;">📖 網站內容維護與 Notion 操作指南</h2>
         <p style="color: var(--muted);">
@@ -414,10 +567,15 @@
 const { isAdmin } = useAuth()
 const { callGas } = useGasApi()
 
-const tab = ref<'accounts' | 'subsidies' | 'loans' | 'consults' | 'clubs' | 'guide'>('accounts')
+const tab = ref<'accounts' | 'subsidies' | 'loans' | 'consults' | 'clubs' | 'usage' | 'guide'>('accounts')
 const toast = ref('')
 const syncing = ref(false)
 const savingNotice = ref(false)
+const usageLoading = ref(false)
+const usageCooldown = ref(0)
+const usageError = ref('')
+const usageData = ref<any>(null)
+let usageTimer: any = null
 const noticeDraft = ref('')
 const selectedOneHourSlot = reactive<Record<string, string>>({})
 const clubWhitelistStatus = reactive<Record<string, string>>({})
@@ -578,6 +736,45 @@ async function syncNotion() {
     syncing.value = false
   }
 }
+
+function usagePercent(used: number, limit: number): number {
+  if (!limit || limit <= 0) return 0
+  return Math.min(100, Math.round((Number(used || 0) / limit) * 1000) / 10)
+}
+
+function usageColor(pct: number): string {
+  if (pct >= 80) return '#dc2626'
+  if (pct >= 60) return '#d97706'
+  return '#059669'
+}
+
+async function fetchSystemUsage() {
+  if (usageLoading.value || usageCooldown.value > 0) return
+  usageLoading.value = true
+  usageError.value = ''
+  try {
+    const res = await callGas<any>('adminGetSystemUsage')
+    usageData.value = res
+    usageCooldown.value = 10
+    if (usageTimer) clearInterval(usageTimer)
+    usageTimer = setInterval(() => {
+      usageCooldown.value -= 1
+      if (usageCooldown.value <= 0) {
+        usageCooldown.value = 0
+        clearInterval(usageTimer)
+        usageTimer = null
+      }
+    }, 1000)
+  } catch (e: any) {
+    usageError.value = e.message || '無法取得系統用量（請確認已更新部署最新版 Apps Script）'
+  } finally {
+    usageLoading.value = false
+  }
+}
+
+onBeforeUnmount(() => {
+  if (usageTimer) clearInterval(usageTimer)
+})
 
 watch(isAdmin, (v) => { if (v) loadDashboard() }, { immediate: true })
 </script>

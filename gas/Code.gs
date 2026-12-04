@@ -376,6 +376,9 @@ function doPost(e) {
       case 'adminTriggerNotionSync':
         requireAdmin();
         return jsonOut_(triggerSiteDeploy_('notion_sync'));
+      case 'adminGetSystemUsage':
+        requireAdmin();
+        return jsonOut_(adminGetSystemUsage_());
 
       default:
         return jsonOut_({ ok: false, error: 'Unknown action: ' + action });
@@ -395,6 +398,7 @@ function jsonOut_(obj) {
 function verifyIdToken_(idToken) {
   if (!idToken) return { ok: false, error: '缺少登入憑證 (idToken)' };
   const expectedAud = getProp_('OAUTH_CLIENT_ID', DEFAULTS.OAUTH_CLIENT_ID);
+  recordUrlFetch_(1);
   const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), {
     muteHttpExceptions: true
   });
@@ -1073,6 +1077,7 @@ function sendGitHubDispatch_(reason) {
   const owner = getProp_('GITHUB_OWNER', DEFAULTS.GITHUB_OWNER);
   const repo = getProp_('GITHUB_REPO', DEFAULTS.GITHUB_REPO);
   const url = 'https://api.github.com/repos/' + owner + '/' + repo + '/dispatches';
+  recordUrlFetch_(1);
   const res = UrlFetchApp.fetch(url, {
     method: 'post',
     contentType: 'application/json',
@@ -1408,6 +1413,154 @@ function setSetting_(key, value) {
   }
 }
 
+// ==================== 系統用量與額度監控 ====================
+function recordUrlFetch_(count) {
+  try {
+    const today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+    const savedDate = getProp_('URLFETCH_DATE', '');
+    const current = savedDate === today ? Number(getProp_('URLFETCH_COUNT', '0')) : 0;
+    setProp_('URLFETCH_DATE', today);
+    setProp_('URLFETCH_COUNT', String(current + (count || 1)));
+  } catch (e) {}
+}
+
+function getTodayUrlFetchCount_() {
+  const today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  return getProp_('URLFETCH_DATE', '') === today ? Number(getProp_('URLFETCH_COUNT', '0')) : 0;
+}
+
+function adminGetSystemUsage_() {
+  // 1. Gmail 每日寄信額度
+  const remainingEmail = MailApp.getRemainingDailyQuota();
+  const emailLimit = Math.max(100, remainingEmail);
+  const emailUsed = Math.max(0, emailLimit - remainingEmail);
+
+  // 2. Google Drive 總容量
+  let driveUsedBytes = 0;
+  let driveLimitBytes = 15 * 1024 * 1024 * 1024;
+  try {
+    driveUsedBytes = DriveApp.getStorageUsed();
+    const rawLimit = DriveApp.getStorageLimit();
+    if (rawLimit > 0) driveLimitBytes = rawLimit;
+  } catch (e) {}
+  const driveUsedMB = Math.round((driveUsedBytes / (1024 * 1024)) * 10) / 10;
+  const driveLimitGB = Math.round((driveLimitBytes / (1024 * 1024 * 1024)) * 10) / 10;
+  const driveRemainingGB = Math.max(0, Math.round(((driveLimitBytes - driveUsedBytes) / (1024 * 1024 * 1024)) * 100) / 100);
+  const drivePercent = driveLimitBytes > 0 ? Math.min(100, Math.round((driveUsedBytes / driveLimitBytes) * 1000) / 10) : 0;
+
+  // 3. Google Sheets 儲存格數與各分頁筆數
+  const ss = getSpreadsheet_();
+  const allSheets = ss.getSheets();
+  let allocatedCells = 0;
+  let totalRecords = 0;
+  const breakdown = allSheets.map(function (s) {
+    const cells = s.getMaxRows() * s.getMaxColumns();
+    const records = Math.max(0, s.getLastRow() - 1);
+    allocatedCells += cells;
+    totalRecords += records;
+    return { name: s.getName(), records: records, cells: cells };
+  });
+  const cellsLimit = 10000000;
+
+  // 4. Apps Script 觸發器、UrlFetch 計數與冷卻狀態
+  const triggersCount = ScriptApp.getProjectTriggers().length;
+  const lastDeployTs = Number(getProp_('LAST_DEPLOY_TS', '0'));
+  const cooldownRemainSec = lastDeployTs > 0
+    ? Math.max(0, Math.ceil((DEFAULTS.DEPLOY_COOLDOWN_MS - (Date.now() - lastDeployTs)) / 1000))
+    : 0;
+
+  // 5. GitHub Repo 容量與過去 1 小時建置次數
+  const owner = getProp_('GITHUB_OWNER', DEFAULTS.GITHUB_OWNER);
+  const repo = getProp_('GITHUB_REPO', DEFAULTS.GITHUB_REPO);
+  const pat = getProp_('GITHUB_PAT');
+  const ghHeaders = { Accept: 'application/vnd.github+json' };
+  if (pat) ghHeaders.Authorization = 'Bearer ' + pat;
+
+  const github = {
+    ok: false,
+    hasPat: Boolean(pat),
+    repoSizeKB: 0,
+    repoSizeMB: 0,
+    repoSoftLimitMB: 1024,
+    buildsLastHour: 0,
+    hourlyBuildLimit: 10,
+    latestRun: null,
+    error: ''
+  };
+
+  try {
+    recordUrlFetch_(2);
+    const repoRes = UrlFetchApp.fetch('https://api.github.com/repos/' + owner + '/' + repo, {
+      headers: ghHeaders,
+      muteHttpExceptions: true
+    });
+    if (repoRes.getResponseCode() === 200) {
+      const repoJson = JSON.parse(repoRes.getContentText());
+      github.repoSizeKB = Number(repoJson.size || 0);
+      github.repoSizeMB = Math.round((github.repoSizeKB / 1024) * 100) / 100;
+      github.ok = true;
+    } else {
+      github.error = 'GitHub Repo API HTTP ' + repoRes.getResponseCode();
+    }
+
+    const runsRes = UrlFetchApp.fetch('https://api.github.com/repos/' + owner + '/' + repo + '/actions/runs?per_page=15', {
+      headers: ghHeaders,
+      muteHttpExceptions: true
+    });
+    if (runsRes.getResponseCode() === 200) {
+      const runsJson = JSON.parse(runsRes.getContentText());
+      const runs = Array.isArray(runsJson.workflow_runs) ? runsJson.workflow_runs : [];
+      const oneHourAgo = Date.now() - 60 * 60 * 1000;
+      github.buildsLastHour = runs.filter(function (r) {
+        return new Date(r.created_at).getTime() >= oneHourAgo;
+      }).length;
+      if (runs.length > 0) {
+        github.latestRun = {
+          status: runs[0].status,
+          conclusion: runs[0].conclusion,
+          created_at: runs[0].created_at,
+          html_url: runs[0].html_url
+        };
+      }
+    }
+  } catch (err) {
+    github.error = err.message || String(err);
+  }
+
+  return {
+    ok: true,
+    checkedAt: new Date().toISOString(),
+    email: {
+      used: emailUsed,
+      remaining: remainingEmail,
+      limit: emailLimit
+    },
+    drive: {
+      usedBytes: driveUsedBytes,
+      limitBytes: driveLimitBytes,
+      usedMB: driveUsedMB,
+      limitGB: driveLimitGB,
+      remainingGB: driveRemainingGB,
+      percent: drivePercent
+    },
+    sheets: {
+      allocatedCells: allocatedCells,
+      cellsLimit: cellsLimit,
+      totalRecords: totalRecords,
+      breakdown: breakdown
+    },
+    appsScript: {
+      triggersCount: triggersCount,
+      triggersLimit: 20,
+      urlFetchToday: getTodayUrlFetchCount_(),
+      urlFetchLimit: 20000,
+      pendingDeploy: getProp_('PENDING_DEPLOY', 'false') === 'true',
+      cooldownRemainSec: cooldownRemainSec
+    },
+    github: github
+  };
+}
+
 // ==================== 寄信封裝（預留未來 1,500 封擴充）與每日維護 ====================
 function enqueueOrSendEmail_(to, subject, body) {
   const now = new Date().toISOString();
@@ -1431,6 +1584,7 @@ function notifyAdmin_(subject, body) {
   const webhook = getProp_('DISCORD_WEBHOOK_URL');
   if (webhook) {
     try {
+      recordUrlFetch_(1);
       UrlFetchApp.fetch(webhook, {
         method: 'post',
         contentType: 'application/json',
