@@ -718,7 +718,7 @@ const data = reactive<any>({
 async function runAdminAction(key: string, label: string, fn: () => Promise<void>) {
   if (busyMap[key]) return
   busyMap[key] = true
-  busyMessage.value = `⏳ ${label}（Apps Script 處理需 3～8 秒，請勿重複點擊或關閉視窗）...`
+  busyMessage.value = `⏳ ${label}（請勿重複點擊或關閉視窗）...`
   try {
     await fn()
   } catch (e: any) {

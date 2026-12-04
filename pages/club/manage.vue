@@ -50,7 +50,7 @@
               {{ savingProfile ? '⏳ 儲存中，請稍候...' : '儲存社團簡介' }}
             </button>
             <div v-if="savingProfile" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
-              ⏳ Apps Script 處理需數秒，請勿重複點擊。
+              ⏳ 系統處理中，請勿重複點擊。
             </div>
           </form>
         </section>
@@ -85,7 +85,7 @@
               {{ savingEvent ? '⏳ 發布中，請稍候...' : '儲存活動' }}
             </button>
             <div v-if="savingEvent" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
-              ⏳ Apps Script 處理與圖片上傳需數秒，請勿重複點擊。
+              ⏳ 系統處理與圖片上傳中，請勿重複點擊。
             </div>
           </form>
         </section>
