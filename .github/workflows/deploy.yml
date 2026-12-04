@@ -37,8 +37,6 @@ jobs:
       - name: Sync public data & Generate static site
         env:
           NUXT_APP_BASE_URL: /NIUSG-CLUB-TEST-/
-          NUXT_PUBLIC_OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
-          NUXT_PUBLIC_GAS_API_URL: ${{ secrets.GAS_API_URL }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
         run: npm run generate
