@@ -12,11 +12,16 @@
     </div>
 
     <div v-if="toast" class="alert alert-info">{{ toast }}</div>
-    <div v-if="notionSyncError" class="alert alert-error">
-      <strong>⚠️ Notion 公告同步異常：</strong>{{ notionSyncError }}
-      <div style="margin-top: 6px; font-size: 0.86rem;">
-        請確認：(1) Notion「社務部系統公告資料庫」右上角 <code>••• → Connections</code> 已加入您的 Integration；(2) GitHub Repo Secrets 中的 <code>NOTION_TOKEN</code> 與 <code>NOTION_DATABASE_ID</code>（<code>42c39d98e883812b824ee2f88e9a9fd5</code>）正確無誤。
-      </div>
+    <div v-if="notionSyncError && notionDiag" class="alert alert-error">
+      <div style="font-weight: 700; margin-bottom: 6px;">⚠️ Notion 公告同步異常：{{ notionDiag.title }}</div>
+      <div style="font-size: 0.9rem; margin-bottom: 8px;">{{ notionDiag.summary }}</div>
+      <ul style="margin: 0 0 10px; padding-left: 20px; font-size: 0.88rem;">
+        <li v-for="(step, idx) in notionDiag.steps" :key="idx">{{ step }}</li>
+      </ul>
+      <details style="font-size: 0.84rem;">
+        <summary style="cursor: pointer; font-weight: 600;">查看 Notion 原始錯誤內容</summary>
+        <pre style="margin: 8px 0 0; padding: 10px; background: rgba(15, 23, 42, 0.08); border-radius: 6px; white-space: pre-wrap; word-break: break-all; font-family: monospace; font-size: 0.8rem;">{{ notionDiag.rawFormatted }}</pre>
+      </details>
     </div>
 
     <div v-if="!isAdmin" class="alert alert-error">
@@ -577,6 +582,65 @@ const { fetchAnnouncements } = useStaticData()
 const tab = ref<'accounts' | 'subsidies' | 'loans' | 'consults' | 'clubs' | 'usage' | 'guide'>('accounts')
 const toast = ref('')
 const notionSyncError = ref('')
+
+const notionDiag = computed(() => {
+  const raw = notionSyncError.value
+  if (!raw) return null
+  const rawFormatted = raw.replace(/\s*\|\s*/g, '\n')
+  const lower = raw.toLowerCase()
+
+  if (lower.includes('404') || lower.includes('object_not_found')) {
+    return {
+      title: '找不到指定的 Notion 資料庫或尚未授權連接（HTTP 404）',
+      summary: 'Notion Integration 目前無權限讀取該資料庫，或資料庫 ID 不存在。',
+      steps: [
+        '打開 Notion「社務部系統公告資料庫」，點右上角「••• → 連接（Connections）」，確認已搜尋並加入您的 Integration。',
+        '若已確認連接，請檢查 GitHub Repo → Settings → Secrets → Actions 中的 NOTION_DATABASE_ID 是否為 42c39d98e883812b824ee2f88e9a9fd5。',
+        '授權或更新 Secret 後，點擊右上角「📢 立即同步發布 Notion 公告」重新同步。'
+      ],
+      rawFormatted
+    }
+  }
+  if (lower.includes('401') || lower.includes('unauthorized')) {
+    return {
+      title: 'Notion API 金鑰驗證失敗（HTTP 401）',
+      summary: 'GitHub Secrets 中的 NOTION_TOKEN 無效、過期或格式有誤（如多出空白）。',
+      steps: [
+        '至 Notion Developers（開發人員連接）複製最新的 Internal Integration Secret（ntn_...）。',
+        '更新 GitHub Repo → Settings → Secrets → Actions 的 NOTION_TOKEN 后，再點「立即同步發布 Notion 公告」。'
+      ],
+      rawFormatted
+    }
+  }
+  if (lower.includes('400') || lower.includes('validation_error')) {
+    return {
+      title: 'Notion 資料庫欄位名稱或篩選條件不符（HTTP 400）',
+      summary: '資料庫缺少腳本預期的欄位（如「狀態」選擇屬性或「已發布」選項）。',
+      steps: [
+        '確認 Notion 資料庫內包含「狀態」欄位，且至少有「已發布」選項。',
+        '請參考下方展開之原始錯誤訊息核對欄位名稱。'
+      ],
+      rawFormatted
+    }
+  }
+  if (lower.includes('429') || lower.includes('rate_limit')) {
+    return {
+      title: 'Notion API 請求頻率過高（HTTP 429）',
+      summary: '短時間內呼叫 Notion API 次數超過每分鐘 180 次上限，請稍候 1 分鐘再按一次同步即可。',
+      steps: ['靜候 1～2 分鐘後再次點擊「📢 立即同步發布 Notion 公告」。'],
+      rawFormatted
+    }
+  }
+  return {
+    title: '同步時發生未預期錯誤',
+    summary: '請展開下方 Notion 原始錯誤內容進行排查，或檢查 GitHub Actions 建置紀錄。',
+    steps: [
+      '確認 NOTION_TOKEN 與 NOTION_DATABASE_ID 皆已正確設定於 GitHub Secrets。',
+      '確認 Notion 資料庫已連接對應的 Integration。'
+    ],
+    rawFormatted
+  }
+})
 const syncing = ref(false)
 const savingNotice = ref(false)
 const usageLoading = ref(false)
