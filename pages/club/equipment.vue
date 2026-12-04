@@ -27,7 +27,7 @@
             <input v-model="query.endDate" type="date" />
           </div>
           <button class="btn" @click="checkAvailability" :disabled="checking">
-            {{ checking ? '查詢中...' : '即時查詢庫存' }}
+            {{ checking ? '⏳ 查詢中...' : '即時查詢庫存' }}
           </button>
         </div>
 
@@ -85,8 +85,11 @@
             <input v-model="loanForm.purpose" type="text" required placeholder="例如：社博攤位使用" />
           </div>
           <button class="btn" type="submit" :disabled="submitting">
-            {{ submitting ? '排隊鎖定並送出中...' : '送出借用預約' }}
+            {{ submitting ? '⏳ 排隊鎖定並送出中...' : '送出借用預約' }}
           </button>
+          <div v-if="submitting" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
+            ⏳ 系統正在檢查庫存鎖定並寄發通知（約 3～8 秒），請勿重複點擊。
+          </div>
         </form>
       </section>
 

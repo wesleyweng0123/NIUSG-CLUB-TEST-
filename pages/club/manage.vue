@@ -47,8 +47,11 @@
               <input type="file" accept="image/*" @change="onLogoFile" />
             </div>
             <button class="btn" type="submit" :disabled="savingProfile">
-              {{ savingProfile ? '儲存中...' : '儲存社團簡介' }}
+              {{ savingProfile ? '⏳ 儲存中，請稍候...' : '儲存社團簡介' }}
             </button>
+            <div v-if="savingProfile" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
+              ⏳ Apps Script 處理需數秒，請勿重複點擊。
+            </div>
           </form>
         </section>
 
@@ -79,8 +82,11 @@
               <input type="file" accept="image/*" @change="onEventFile" />
             </div>
             <button class="btn" type="submit" :disabled="savingEvent">
-              {{ savingEvent ? '發布中...' : '儲存活動' }}
+              {{ savingEvent ? '⏳ 發布中，請稍候...' : '儲存活動' }}
             </button>
+            <div v-if="savingEvent" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
+              ⏳ Apps Script 處理與圖片上傳需數秒，請勿重複點擊。
+            </div>
           </form>
         </section>
       </div>
@@ -106,7 +112,9 @@
                 <td>{{ ev.event_date }}</td>
                 <td>{{ ev.location }}</td>
                 <td>
-                  <button class="btn btn-danger btn-sm" @click="deleteEvent(ev.event_id)">刪除</button>
+                  <button class="btn btn-danger btn-sm" :disabled="deletingEventId === ev.event_id" @click="deleteEvent(ev.event_id)">
+                    {{ deletingEventId === ev.event_id ? '刪除中...' : '刪除' }}
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -127,6 +135,7 @@ const events = ref<any[]>([])
 
 const savingProfile = ref(false)
 const savingEvent = ref(false)
+const deletingEventId = ref('')
 const deploying = ref(false)
 const profileMsg = ref('')
 const eventMsg = ref('')
@@ -185,9 +194,14 @@ async function saveEvent() {
 }
 
 async function deleteEvent(id: string) {
-  if (!confirm('確定刪除此活動？')) return
-  await callGas('deleteMyClubEvent', { event_id: id })
-  await loadData()
+  if (deletingEventId.value || !confirm('確定刪除此活動？')) return
+  deletingEventId.value = id
+  try {
+    await callGas('deleteMyClubEvent', { event_id: id })
+    await loadData()
+  } finally {
+    deletingEventId.value = ''
+  }
 }
 
 async function triggerDeploy() {

@@ -502,6 +502,9 @@ function adminReviewAccountRequest_(payload) {
     const idx = reqRows.findIndex(function (r) { return r.req_id === reqId; });
     if (idx === -1) throw new Error('找不到申請案件：' + reqId);
     const req = reqRows[idx];
+    if (String(req.status || '').toLowerCase() !== 'pending') {
+      throw new Error('此帳號申請已審核完成（狀態：' + req.status + '），請勿重複操作。');
+    }
     const now = new Date().toISOString();
 
     reqSheet.getRange(idx + 2, 7).setValue(decision);
@@ -791,6 +794,9 @@ function adminReviewLoan_(payload) {
     const idx = rows.findIndex(function (r) { return r.loan_id === payload.loan_id; });
     if (idx === -1) throw new Error('找不到器材借用紀錄：' + payload.loan_id);
     const row = rows[idx];
+    if (String(row.status || '') === String(payload.status || '')) {
+      throw new Error('此器材借用單狀態已更新為 ' + payload.status + '，請勿重複操作。');
+    }
     const now = new Date().toISOString();
 
     sheet.getRange(idx + 2, 10).setValue(payload.status); // approved | rejected | returned
@@ -1164,6 +1170,9 @@ function adminConfirmConsultation_(payload) {
     const idx = rows.findIndex(function (r) { return r.consult_id === payload.consult_id; });
     if (idx === -1) throw new Error('找不到諮詢預約：' + payload.consult_id);
     const row = rows[idx];
+    if (String(row.status || '') !== '待確認') {
+      throw new Error('此諮詢預約已處理完成（狀態：' + row.status + '），請勿重複操作。');
+    }
 
     let calEventId = '';
     const confirmedSlot = String(payload.confirmed_slot || '').trim();

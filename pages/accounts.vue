@@ -36,8 +36,11 @@
             <textarea v-model="form.note" rows="3"></textarea>
           </div>
           <button class="btn" type="submit" :disabled="submitting">
-            {{ submitting ? '送出中...' : '提交帳號申請' }}
+            {{ submitting ? '⏳ 送出中，請稍候...' : '提交帳號申請' }}
           </button>
+          <div v-if="submitting" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
+            ⏳ 系統寫入資料並寄發通知中（約 3～8 秒），請勿重複點擊。
+          </div>
         </form>
       </section>
 

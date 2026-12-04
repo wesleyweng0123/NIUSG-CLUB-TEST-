@@ -87,8 +87,11 @@
         </div>
 
         <button class="btn" type="submit" :disabled="submitting">
-          {{ submitting ? '送出中...' : '送出諮詢預約' }}
+          {{ submitting ? '⏳ 送出中，請稍候...' : '送出諮詢預約' }}
         </button>
+        <div v-if="submitting" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
+          ⏳ 系統寫入資料與寄發通知中（約 3～8 秒），請勿重複點擊。
+        </div>
       </form>
     </section>
 

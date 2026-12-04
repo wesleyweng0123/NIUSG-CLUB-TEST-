@@ -56,8 +56,11 @@
           </div>
 
           <button class="btn" type="submit" :disabled="submitting">
-            {{ submitting ? '送出並產製 PDF 中...' : '送出補助申請並產製 PDF' }}
+            {{ submitting ? '⏳ 送出並產製 PDF 中，請稍候...' : '送出補助申請並產製 PDF' }}
           </button>
+          <div v-if="submitting" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
+            ⏳ 系統正在套印申請單 PDF（約 5～10 秒），請稍候勿重複點擊。
+          </div>
         </form>
       </section>
 

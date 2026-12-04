@@ -3,14 +3,23 @@
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
       <h1 style="margin: 0;">🛡️ 社務部管理後台 (/admin)</h1>
       <div v-if="isAdmin" style="display: flex; gap: 8px; flex-wrap: wrap;">
-        <button class="btn btn-outline btn-sm" @click="loadDashboard">🔄 重新整理</button>
+        <button class="btn btn-outline btn-sm" :disabled="!!busyMap['refresh']" @click="loadDashboard">
+          {{ busyMap['refresh'] ? '⏳ 載入中...' : '🔄 重新整理' }}
+        </button>
         <button class="btn btn-outline btn-sm" @click="tab = 'guide'">📖 內容與 Notion 修改說明</button>
-        <button class="btn btn-success btn-sm" @click="syncNotion" :disabled="syncing">
-          {{ syncing ? '同步中...' : '📢 立即同步發布 Notion 公告' }}
+        <button class="btn btn-success btn-sm" :disabled="syncing || !!busyMap['notion']" @click="syncNotion">
+          {{ syncing ? '⏳ 觸發同步中...' : '📢 立即同步發布 Notion 公告' }}
         </button>
       </div>
     </div>
 
+    <div
+      v-if="busyMessage"
+      class="alert alert-info"
+      style="position: sticky; top: 72px; z-index: 40; border-left: 4px solid var(--primary); font-weight: 600;"
+    >
+      {{ busyMessage }}
+    </div>
     <div v-if="toast" class="alert alert-info">{{ toast }}</div>
     <div v-if="notionSyncError && notionDiag" class="alert alert-error">
       <div style="font-weight: 700; margin-bottom: 6px;">⚠️ Notion 公告同步異常：{{ notionDiag.title }}</div>
@@ -63,8 +72,22 @@
               <td>{{ r.applicant }}</td>
               <td><span class="badge badge-blue">{{ r.status }}</span></td>
               <td style="display: flex; gap: 6px;">
-                <button v-if="r.status === 'pending'" class="btn btn-success btn-sm" @click="reviewAccount(r.req_id, 'approved')">核准</button>
-                <button v-if="r.status === 'pending'" class="btn btn-danger btn-sm" @click="reviewAccount(r.req_id, 'rejected')">駁回</button>
+                <button
+                  v-if="r.status === 'pending'"
+                  class="btn btn-success btn-sm"
+                  :disabled="!!busyMap['acc:' + r.req_id]"
+                  @click="reviewAccount(r.req_id, 'approved')"
+                >
+                  {{ busyMap['acc:' + r.req_id] ? '處理中...' : '核准' }}
+                </button>
+                <button
+                  v-if="r.status === 'pending'"
+                  class="btn btn-danger btn-sm"
+                  :disabled="!!busyMap['acc:' + r.req_id]"
+                  @click="reviewAccount(r.req_id, 'rejected')"
+                >
+                  {{ busyMap['acc:' + r.req_id] ? '處理中...' : '駁回' }}
+                </button>
               </td>
             </tr>
           </tbody>
@@ -92,17 +115,17 @@
               <td><strong>{{ s.club_name }}</strong><br /><small>{{ s.app_id }}</small></td>
               <td>{{ s.title }}<br /><strong>${{ s.total_amount }}</strong></td>
               <td>
-                <select :value="s.apply_status" @change="updateSubsidy(s.app_id, { apply_status: ($event.target as HTMLSelectElement).value })">
+                <select :disabled="!!busyMap['sub:' + s.app_id]" :value="s.apply_status" @change="updateSubsidy(s.app_id, { apply_status: ($event.target as HTMLSelectElement).value })">
                   <option>待審核</option><option>補件</option><option>核准</option><option>駁回</option>
                 </select>
               </td>
               <td>
-                <select :value="s.reimburse_status" @change="updateSubsidy(s.app_id, { reimburse_status: ($event.target as HTMLSelectElement).value })">
+                <select :disabled="!!busyMap['sub:' + s.app_id]" :value="s.reimburse_status" @change="updateSubsidy(s.app_id, { reimburse_status: ($event.target as HTMLSelectElement).value })">
                   <option>未核銷</option><option>核銷審查中</option><option>已核銷</option>
                 </select>
               </td>
               <td>
-                <select :value="s.is_closed" @change="updateSubsidy(s.app_id, { is_closed: ($event.target as HTMLSelectElement).value })">
+                <select :disabled="!!busyMap['sub:' + s.app_id]" :value="s.is_closed" @change="updateSubsidy(s.app_id, { is_closed: ($event.target as HTMLSelectElement).value })">
                   <option>未結案</option><option>已結案</option>
                 </select>
               </td>
@@ -136,9 +159,15 @@
                 <td>{{ String(l.borrow_date).slice(0, 10) }} ~ {{ String(l.return_date).slice(0, 10) }}</td>
                 <td><span class="badge" :class="l.display_status === '逾期未還' ? 'badge-red' : 'badge-blue'">{{ l.display_status }}</span></td>
                 <td style="display: flex; gap: 6px; flex-wrap: wrap;">
-                  <button v-if="l.status === 'pending'" class="btn btn-success btn-sm" @click="reviewLoan(l.loan_id, 'approved')">核准</button>
-                  <button v-if="l.status === 'pending'" class="btn btn-danger btn-sm" @click="reviewLoan(l.loan_id, 'rejected')">駁回</button>
-                  <button v-if="l.status === 'approved'" class="btn btn-sm" @click="reviewLoan(l.loan_id, 'returned')">標記已歸還</button>
+                  <button v-if="l.status === 'pending'" class="btn btn-success btn-sm" :disabled="!!busyMap['loan:' + l.loan_id]" @click="reviewLoan(l.loan_id, 'approved')">
+                    {{ busyMap['loan:' + l.loan_id] ? '處理中...' : '核准' }}
+                  </button>
+                  <button v-if="l.status === 'pending'" class="btn btn-danger btn-sm" :disabled="!!busyMap['loan:' + l.loan_id]" @click="reviewLoan(l.loan_id, 'rejected')">
+                    {{ busyMap['loan:' + l.loan_id] ? '處理中...' : '駁回' }}
+                  </button>
+                  <button v-if="l.status === 'approved'" class="btn btn-sm" :disabled="!!busyMap['loan:' + l.loan_id]" @click="reviewLoan(l.loan_id, 'returned')">
+                    {{ busyMap['loan:' + l.loan_id] ? '處理中...' : '標記已歸還' }}
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -164,7 +193,11 @@
                   <td><input v-model="eq.name" type="text" /></td>
                   <td style="width: 110px;"><input v-model.number="eq.total_qty" type="number" min="0" /></td>
                   <td><input v-model="eq.note" type="text" /></td>
-                  <td><button class="btn btn-sm" @click="saveEquipment(eq)">儲存</button></td>
+                  <td>
+                    <button class="btn btn-sm" :disabled="!!busyMap['eq:' + eq.equip_id]" @click="saveEquipment(eq)">
+                      {{ busyMap['eq:' + eq.equip_id] ? '儲存中...' : '儲存' }}
+                    </button>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -176,7 +209,9 @@
               <input v-model="newEquip.name" type="text" placeholder="器材名稱（例如：折疊椅）" />
               <input v-model.number="newEquip.total_qty" type="number" min="1" placeholder="數量" />
               <input v-model="newEquip.note" type="text" placeholder="備註" />
-              <button class="btn btn-success btn-sm" @click="addEquipment">+ 新增器材</button>
+              <button class="btn btn-success btn-sm" :disabled="!!busyMap['eq:new']" @click="addEquipment">
+                {{ busyMap['eq:new'] ? '新增中...' : '+ 新增器材' }}
+              </button>
             </div>
           </div>
         </section>
@@ -225,18 +260,20 @@
                       原始志願：{{ [c.slot_1, c.slot_2, c.slot_3, c.slot_4, c.slot_5].filter(Boolean).join(' ｜ ') }}
                     </div>
                     <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
-                      <select v-model="selectedOneHourSlot[c.consult_id]" style="max-width: 280px;">
+                      <select v-model="selectedOneHourSlot[c.consult_id]" :disabled="!!busyMap['con:' + c.consult_id]" style="max-width: 280px;">
                         <option value="">請挑選實際 1 小時諮詢時段</option>
                         <option v-for="opt in expandHourlyOptions(c)" :key="opt" :value="opt">{{ opt }}</option>
                       </select>
                       <button
                         class="btn btn-success btn-sm"
-                        :disabled="!selectedOneHourSlot[c.consult_id]"
+                        :disabled="!selectedOneHourSlot[c.consult_id] || !!busyMap['con:' + c.consult_id]"
                         @click="confirmConsult(c.consult_id, selectedOneHourSlot[c.consult_id])"
                       >
-                        核准並寫入日曆
+                        {{ busyMap['con:' + c.consult_id] ? '處理中...' : '核准並寫入日曆' }}
                       </button>
-                      <button class="btn btn-danger btn-sm" @click="rejectConsult(c.consult_id)">婉拒</button>
+                      <button class="btn btn-danger btn-sm" :disabled="!!busyMap['con:' + c.consult_id]" @click="rejectConsult(c.consult_id)">
+                        {{ busyMap['con:' + c.consult_id] ? '處理中...' : '婉拒' }}
+                      </button>
                     </div>
                   </div>
                   <div v-else>{{ c.confirmed_slot || '-' }}</div>
@@ -258,7 +295,9 @@
                 管理員可協助修正社團簡介、分類或停用違規／交接中之社團帳號；修改後請點擊右側按鈕更新公開網站。
               </p>
             </div>
-            <button class="btn btn-success btn-sm" @click="deployClubChanges">🚀 更新公開網站（社團／活動）</button>
+            <button class="btn btn-success btn-sm" :disabled="!!busyMap['deploy']" @click="deployClubChanges">
+              {{ busyMap['deploy'] ? '觸發中...' : '🚀 更新公開網站（社團／活動）' }}
+            </button>
           </div>
 
           <div class="table-wrap" style="margin-top: 14px;">
@@ -297,7 +336,11 @@
                     </select>
                   </td>
                   <td><textarea v-model="cl.intro" rows="2"></textarea></td>
-                  <td><button class="btn btn-sm" @click="saveClubAdmin(cl)">儲存</button></td>
+                  <td>
+                    <button class="btn btn-sm" :disabled="!!busyMap['club:' + cl.club_id]" @click="saveClubAdmin(cl)">
+                      {{ busyMap['club:' + cl.club_id] ? '儲存中...' : '儲存' }}
+                    </button>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -329,8 +372,12 @@
                 </td>
                 <td><textarea v-model="ev.desc" rows="2"></textarea></td>
                 <td style="display: flex; flex-direction: column; gap: 6px;">
-                  <button class="btn btn-sm" @click="saveClubEventAdmin(ev)">儲存修改</button>
-                  <button class="btn btn-danger btn-sm" @click="deleteClubEventAdmin(ev.event_id)">刪除活動</button>
+                  <button class="btn btn-sm" :disabled="!!busyMap['evt:' + ev.event_id]" @click="saveClubEventAdmin(ev)">
+                    {{ busyMap['evt:' + ev.event_id] ? '儲存中...' : '儲存修改' }}
+                  </button>
+                  <button class="btn btn-danger btn-sm" :disabled="!!busyMap['evt:' + ev.event_id]" @click="deleteClubEventAdmin(ev.event_id)">
+                    {{ busyMap['evt:' + ev.event_id] ? '刪除中...' : '刪除活動' }}
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -581,6 +628,8 @@ const { fetchAnnouncements } = useStaticData()
 
 const tab = ref<'accounts' | 'subsidies' | 'loans' | 'consults' | 'clubs' | 'usage' | 'guide'>('accounts')
 const toast = ref('')
+const busyMessage = ref('')
+const busyMap = reactive<Record<string, boolean>>({})
 const notionSyncError = ref('')
 
 const notionDiag = computed(() => {
@@ -666,22 +715,38 @@ const data = reactive<any>({
   bulletinFolderId: ''
 })
 
+async function runAdminAction(key: string, label: string, fn: () => Promise<void>) {
+  if (busyMap[key]) return
+  busyMap[key] = true
+  busyMessage.value = `⏳ ${label}（Apps Script 處理需 3～8 秒，請勿重複點擊或關閉視窗）...`
+  try {
+    await fn()
+  } catch (e: any) {
+    toast.value = `❌ ${e?.message || '操作失敗'}`
+  } finally {
+    busyMap[key] = false
+    busyMessage.value = ''
+  }
+}
+
 async function loadDashboard() {
   if (!isAdmin.value) return
-  const [res, ann] = await Promise.all([
-    callGas<any>('adminGetDashboard'),
-    fetchAnnouncements().catch(() => null)
-  ])
-  if (ann?.syncStatus === 'error' && ann?.syncError) {
-    notionSyncError.value = ann.syncError
-  } else {
-    notionSyncError.value = ''
-  }
-  Object.assign(data, res)
-  noticeDraft.value = res.consultationNotice || ''
-  ;(res.clubs || []).forEach((cl: any) => {
-    const wl = (res.whitelist || []).find((w: any) => w.club_id === cl.club_id && String(w.status).toLowerCase() === 'active')
-    clubWhitelistStatus[cl.club_id] = wl ? 'active' : 'inactive'
+  await runAdminAction('refresh', '正在從 Google Sheets 載入最新資料', async () => {
+    const [res, ann] = await Promise.all([
+      callGas<any>('adminGetDashboard'),
+      fetchAnnouncements().catch(() => null)
+    ])
+    if (ann?.syncStatus === 'error' && ann?.syncError) {
+      notionSyncError.value = ann.syncError
+    } else {
+      notionSyncError.value = ''
+    }
+    Object.assign(data, res)
+    noticeDraft.value = res.consultationNotice || ''
+    ;(res.clubs || []).forEach((cl: any) => {
+      const wl = (res.whitelist || []).find((w: any) => w.club_id === cl.club_id && String(w.status).toLowerCase() === 'active')
+      clubWhitelistStatus[cl.club_id] = wl ? 'active' : 'inactive'
+    })
   })
 }
 
@@ -717,104 +782,132 @@ function expandHourlyOptions(consult: any): string[] {
 }
 
 async function reviewAccount(req_id: string, decision: string) {
-  await callGas('adminReviewAccountRequest', { req_id, decision })
-  toast.value = `帳號申請 ${req_id} 已更新為 ${decision}`
-  await loadDashboard()
+  await runAdminAction('acc:' + req_id, '正在審核帳號申請並寄發通知信', async () => {
+    await callGas('adminReviewAccountRequest', { req_id, decision })
+    toast.value = `帳號申請 ${req_id} 已更新為 ${decision}`
+    await loadDashboard()
+  })
 }
 
 async function updateSubsidy(app_id: string, patch: Record<string, string>) {
-  await callGas('adminUpdateSubsidyStatus', { app_id, ...patch })
-  toast.value = `補助案件 ${app_id} 狀態已更新並寄發通知信`
-  await loadDashboard()
+  await runAdminAction('sub:' + app_id, '正在更新補助案件狀態並寄發通知信', async () => {
+    await callGas('adminUpdateSubsidyStatus', { app_id, ...patch })
+    toast.value = `補助案件 ${app_id} 狀態已更新並寄發通知信`
+    await loadDashboard()
+  })
 }
 
 async function reviewLoan(loan_id: string, status: string) {
-  await callGas('adminReviewLoan', { loan_id, status })
-  toast.value = `器材借用 ${loan_id} 已更新為 ${status}`
-  await loadDashboard()
+  await runAdminAction('loan:' + loan_id, '正在更新器材借用狀態並寄發通知信', async () => {
+    await callGas('adminReviewLoan', { loan_id, status })
+    toast.value = `器材借用 ${loan_id} 已更新為 ${status}`
+    await loadDashboard()
+  })
 }
 
 async function saveEquipment(eq: any) {
-  await callGas('adminSaveEquipment', eq)
-  toast.value = `器材「${eq.name}」庫存已更新`
-  await loadDashboard()
+  await runAdminAction('eq:' + eq.equip_id, '正在儲存器材庫存', async () => {
+    await callGas('adminSaveEquipment', eq)
+    toast.value = `器材「${eq.name}」庫存已更新`
+    await loadDashboard()
+  })
 }
 
 async function addEquipment() {
   if (!newEquip.name) return
-  await callGas('adminSaveEquipment', newEquip)
-  toast.value = `已新增器材「${newEquip.name}」`
-  Object.assign(newEquip, { name: '', total_qty: 1, note: '' })
-  await loadDashboard()
+  await runAdminAction('eq:new', '正在新增器材項目', async () => {
+    await callGas('adminSaveEquipment', newEquip)
+    toast.value = `已新增器材「${newEquip.name}」`
+    Object.assign(newEquip, { name: '', total_qty: 1, note: '' })
+    await loadDashboard()
+  })
 }
 
 async function saveConsultationNotice() {
+  if (savingNotice.value) return
   savingNotice.value = true
-  try {
-    await callGas('adminUpdateSettings', { consultation_notice: noticeDraft.value })
-    toast.value = '諮詢預約頁面公告已更新並即時生效！'
-  } finally {
-    savingNotice.value = false
-  }
+  await runAdminAction('notice', '正在儲存諮詢預約頁面公告', async () => {
+    try {
+      await callGas('adminUpdateSettings', { consultation_notice: noticeDraft.value })
+      toast.value = '諮詢預約頁面公告已更新並即時生效！'
+    } finally {
+      savingNotice.value = false
+    }
+  })
 }
 
 async function confirmConsult(consult_id: string, confirmed_slot: string) {
-  await callGas('adminConfirmConsultation', { consult_id, confirmed_slot, status: '已確認' })
-  toast.value = `諮詢預約 ${consult_id} 已確認為「${confirmed_slot}」並寫入共用日曆！`
-  await loadDashboard()
+  await runAdminAction('con:' + consult_id, '正在核准預約、寫入共用日曆並寄發通知信', async () => {
+    await callGas('adminConfirmConsultation', { consult_id, confirmed_slot, status: '已確認' })
+    toast.value = `諮詢預約 ${consult_id} 已確認為「${confirmed_slot}」並寫入共用日曆！`
+    await loadDashboard()
+  })
 }
 
 async function rejectConsult(consult_id: string) {
   if (!confirm('確定婉拒此諮詢預約？')) return
-  await callGas('adminConfirmConsultation', { consult_id, confirmed_slot: '', status: '已婉拒' })
-  toast.value = `諮詢預約 ${consult_id} 已更新為「已婉拒」並寄發通知信`
-  await loadDashboard()
+  await runAdminAction('con:' + consult_id, '正在更新預約為婉拒並寄發通知信', async () => {
+    await callGas('adminConfirmConsultation', { consult_id, confirmed_slot: '', status: '已婉拒' })
+    toast.value = `諮詢預約 ${consult_id} 已更新為「已婉拒」並寄發通知信`
+    await loadDashboard()
+  })
 }
 
 async function saveClubAdmin(cl: any) {
-  await callGas('adminUpdateClub', {
-    club_id: cl.club_id,
-    club_name: cl.club_name,
-    category: cl.category,
-    intro: cl.intro,
-    whitelist_status: clubWhitelistStatus[cl.club_id]
+  await runAdminAction('club:' + cl.club_id, '正在儲存社團資料', async () => {
+    await callGas('adminUpdateClub', {
+      club_id: cl.club_id,
+      club_name: cl.club_name,
+      category: cl.category,
+      intro: cl.intro,
+      whitelist_status: clubWhitelistStatus[cl.club_id]
+    })
+    toast.value = `社團「${cl.club_name}」資料已更新`
+    await loadDashboard()
   })
-  toast.value = `社團「${cl.club_name}」資料已更新`
-  await loadDashboard()
 }
 
 async function saveClubEventAdmin(ev: any) {
-  await callGas('adminUpdateClubEvent', {
-    event_id: ev.event_id,
-    title: ev.title,
-    event_date: ev.event_date,
-    location: ev.location,
-    desc: ev.desc
+  await runAdminAction('evt:' + ev.event_id, '正在更新活動資料', async () => {
+    await callGas('adminUpdateClubEvent', {
+      event_id: ev.event_id,
+      title: ev.title,
+      event_date: ev.event_date,
+      location: ev.location,
+      desc: ev.desc
+    })
+    toast.value = `活動「${ev.title}」已更新`
+    await loadDashboard()
   })
-  toast.value = `活動「${ev.title}」已更新`
-  await loadDashboard()
 }
 
 async function deleteClubEventAdmin(event_id: string) {
   if (!confirm('確定刪除／下架此社團活動？')) return
-  await callGas('adminDeleteClubEvent', { event_id })
-  toast.value = `活動 ${event_id} 已刪除`
-  await loadDashboard()
+  await runAdminAction('evt:' + event_id, '正在刪除活動與圖片', async () => {
+    await callGas('adminDeleteClubEvent', { event_id })
+    toast.value = `活動 ${event_id} 已刪除`
+    await loadDashboard()
+  })
 }
 
 async function deployClubChanges() {
-  const res = await callGas<{ ok: boolean; message: string }>('adminTriggerSiteDeploy')
-  toast.value = res.message
+  await runAdminAction('deploy', '正在觸發 GitHub Actions 重建公開網站', async () => {
+    const res = await callGas<{ ok: boolean; message: string }>('adminTriggerSiteDeploy')
+    toast.value = res.message
+  })
 }
 
 async function syncNotion() {
+  if (syncing.value) return
   syncing.value = true
-  try {
-    const res = await callGas<{ ok: boolean; message: string }>('adminTriggerNotionSync')
-    toast.value = res.message
-  } finally {
-    syncing.value = false
-  }
+  await runAdminAction('notion', '正在觸發 Notion 公告同步重建', async () => {
+    try {
+      const res = await callGas<{ ok: boolean; message: string }>('adminTriggerNotionSync')
+      toast.value = res.message
+    } finally {
+      syncing.value = false
+    }
+  })
 }
 
 function usagePercent(used: number, limit: number): number {
