@@ -1,13 +1,25 @@
 <template>
   <div>
     <h1>📅 諮詢預約系統（創社諮詢／行政諮詢）</h1>
+
+    <section v-if="consultationNotice" class="card" style="border-left: 4px solid var(--primary); background: #eff6ff;">
+      <div style="font-weight: 700; margin-bottom: 6px; color: #1e3a8a;">📢 社務部諮詢預約公告</div>
+      <div style="white-space: pre-line; font-size: 0.94rem; color: #1e293b;">{{ consultationNotice }}</div>
+    </section>
+
     <div class="tabs">
       <button class="tab-btn" :class="{ active: mode === 'founding' }" @click="mode = 'founding'">🌱 社團創社諮詢（免登入）</button>
       <button class="tab-btn" :class="{ active: mode === 'admin' }" @click="mode = 'admin'">🏛️ 社團行政／系統諮詢（須社團登入）</button>
     </div>
 
     <div v-if="mode === 'admin' && !isClub" class="alert alert-info">
-      「社團行政／系統使用諮詢」須使用已登記於白名單的社團 Google 帳號登入（請點右上角 Google 登入）。
+      <template v-if="isAdmin">
+        您目前以「<strong>社務部管理員</strong>」身分登入，審核並確認社團或創社諮詢預約請前往
+        <NuxtLink to="/admin"><strong>管理後台 (/admin)</strong></NuxtLink>。
+      </template>
+      <template v-else>
+        「社團行政／系統使用諮詢」須使用已登記於白名單的社團 Google 帳號登入（請點右上角 Google 登入）。
+      </template>
     </div>
 
     <section v-if="mode === 'founding' || isClub" class="card">
@@ -42,16 +54,34 @@
         </div>
 
         <div class="form-group">
-          <label>5 格志願晤談時段（建議填寫 2 個以上；08:00–17:00 整點，不含 12:00）</label>
-          <div v-for="(slot, idx) in slots" :key="idx" style="display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-            <input v-model="slot.date" type="date" :required="idx === 0" />
-            <select v-model="slot.start" :required="idx === 0">
-              <option value="">開始時間</option>
-              <option v-for="h in startHours" :key="h" :value="h">{{ h }}</option>
+          <label>5 格志願諮詢時段（平日 10:00–22:00、假日 10:00–17:00；單時段可選擇時數不限，但實際諮詢時長為 1 小時）</label>
+          <div
+            v-for="(slot, idx) in slots"
+            :key="idx"
+            style="display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; margin-bottom: 8px; align-items: center;"
+          >
+            <input
+              v-model="slot.date"
+              type="date"
+              :required="idx === 0"
+              @change="onDateChange(slot)"
+            />
+            <select
+              v-model="slot.start"
+              :required="idx === 0"
+              :disabled="!slot.date"
+              @change="onStartChange(slot)"
+            >
+              <option value="">{{ slot.date ? (isWeekendDate(slot.date) ? '開始時間（假日 10:00 起）' : '開始時間（平日 10:00 起）') : '請先選日期' }}</option>
+              <option v-for="h in getStartHours(slot.date)" :key="h" :value="h">{{ h }}</option>
             </select>
-            <select v-model="slot.end" :required="idx === 0">
-              <option value="">結束時間</option>
-              <option v-for="h in endHours" :key="h" :value="h">{{ h }}</option>
+            <select
+              v-model="slot.end"
+              :required="idx === 0"
+              :disabled="!slot.date || !slot.start"
+            >
+              <option value="">{{ slot.start ? (isWeekendDate(slot.date) ? '結束時間（最晚 17:00）' : '結束時間（最晚 22:00）') : '請先選開始時間' }}</option>
+              <option v-for="h in getEndHours(slot.date, slot.start)" :key="h" :value="h">{{ h }}</option>
             </select>
           </div>
         </div>
@@ -91,12 +121,80 @@
 </template>
 
 <script setup lang="ts">
-const { isClub } = useAuth()
+const { isClub, isAdmin } = useAuth()
 const { callGas } = useGasApi()
+const { fetchSiteData } = useStaticData()
 
 const mode = ref<'founding' | 'admin'>('founding')
-const startHours = ['08:00', '09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00']
-const endHours = ['09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00']
+const consultationNotice = ref('')
+
+const weekdayNames = ['日', '一', '二', '三', '四', '五', '六']
+
+function parseDateParts(dateStr: string) {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m) return null
+  return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) }
+}
+
+function getDayOfWeek(dateStr: string): number | null {
+  const p = parseDateParts(dateStr)
+  if (!p) return null
+  return new Date(p.y, p.m - 1, p.d).getDay()
+}
+
+function isWeekendDate(dateStr: string): boolean {
+  const dow = getDayOfWeek(dateStr)
+  return dow === 0 || dow === 6
+}
+
+function formatHour(h: number): string {
+  return `${String(h).padStart(2, '0')}:00`
+}
+
+function getMaxHour(dateStr: string): number {
+  return isWeekendDate(dateStr) ? 17 : 22
+}
+
+function getStartHours(dateStr: string): string[] {
+  if (!dateStr) return []
+  const max = getMaxHour(dateStr)
+  const list: string[] = []
+  for (let h = 10; h < max; h++) {
+    list.push(formatHour(h))
+  }
+  return list
+}
+
+function getEndHours(dateStr: string, startStr: string): string[] {
+  if (!dateStr || !startStr) return []
+  const startH = Number(startStr.slice(0, 2))
+  const max = getMaxHour(dateStr)
+  const list: string[] = []
+  for (let h = startH + 1; h <= max; h++) {
+    list.push(formatHour(h))
+  }
+  return list
+}
+
+function onDateChange(slot: { date: string; start: string; end: string }) {
+  const validStarts = getStartHours(slot.date)
+  if (!validStarts.includes(slot.start)) {
+    slot.start = ''
+    slot.end = ''
+    return
+  }
+  const validEnds = getEndHours(slot.date, slot.start)
+  if (!validEnds.includes(slot.end)) {
+    slot.end = ''
+  }
+}
+
+function onStartChange(slot: { date: string; start: string; end: string }) {
+  const validEnds = getEndHours(slot.date, slot.start)
+  if (!validEnds.includes(slot.end)) {
+    slot.end = ''
+  }
+}
 
 const form = reactive({
   club_or_name: '',
@@ -130,16 +228,20 @@ async function submit() {
   try {
     const formattedSlots = slots
       .filter((s) => s.date && s.start && s.end)
-      .map((s) => `${s.date} ${s.start}~${s.end}`)
+      .map((s) => {
+        const dow = getDayOfWeek(s.date)
+        const wLabel = dow !== null ? ` (${weekdayNames[dow]})` : ''
+        return `${s.date}${wLabel} ${s.start}~${s.end}`
+      })
     if (formattedSlots.length === 0) {
-      throw new Error('請至少完整填寫 1 個志願時段（日期、開始與結束時間）。')
+      throw new Error('請至少完整填寫 1 個志願諮詢時段（日期、開始與結束時間）。')
     }
     const action = mode.value === 'founding' ? 'submitFoundingConsultation' : 'submitAdminConsultation'
     const res = await callGas<{ ok: boolean; consult_id: string; queue_no: number }>(action, {
       ...form,
       slots: formattedSlots
     })
-    msg.value = `預約已送出！您的排隊序號為 #${res.queue_no}（編號：${res.consult_id}），待社務部確認時段後將寄發通知信。`
+    msg.value = `預約已送出！您的排隊序號為 #${res.queue_no}（編號：${res.consult_id}），待社務部確認 1 小時諮詢時段後將寄發通知信。`
     form.topic = ''
     slots.forEach((s) => { s.date = ''; s.start = ''; s.end = '' })
     await loadMy()
@@ -149,6 +251,21 @@ async function submit() {
     submitting.value = false
   }
 }
+
+onMounted(async () => {
+  try {
+    const site = await fetchSiteData()
+    if (site.consultationNotice) {
+      consultationNotice.value = site.consultationNotice
+    }
+  } catch {}
+  try {
+    const cfg = await callGas<{ ok: boolean; consultationNotice?: string }>('getPublicConfig')
+    if (cfg.consultationNotice !== undefined) {
+      consultationNotice.value = cfg.consultationNotice
+    }
+  } catch {}
+})
 
 watch(isClub, (v) => { if (v) loadMy() }, { immediate: true })
 </script>

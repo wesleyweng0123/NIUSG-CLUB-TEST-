@@ -3,7 +3,15 @@
     <h1>💰 社團補助經費系統</h1>
 
     <div v-if="!isClub" class="alert alert-info">
-      請先使用已登記於白名單的社團 Google 帳號登入後使用補助經費申請與查詢功能。
+      <template v-if="isAdmin">
+        您目前以「<strong>社務部管理員</strong>」身分登入，審核補助案件與更新核銷狀態請前往管理後台：
+        <div style="margin-top: 10px;">
+          <NuxtLink to="/admin" class="btn btn-sm">前往 /admin 管理後台 →</NuxtLink>
+        </div>
+      </template>
+      <template v-else>
+        請先使用已登記於白名單的社團 Google 帳號登入後使用補助經費申請與查詢功能。
+      </template>
     </div>
 
     <template v-else>
@@ -96,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-const { isClub } = useAuth()
+const { isClub, isAdmin } = useAuth()
 const { callGas } = useGasApi()
 
 const form = reactive({

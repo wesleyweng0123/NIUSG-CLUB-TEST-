@@ -10,7 +10,15 @@
     <div v-if="deployMsg" class="alert alert-info">{{ deployMsg }}</div>
 
     <div v-if="!isClub" class="alert alert-info">
-      請先使用已登記於白名單的社團 Google 帳號登入後管理社團簡介與活動。
+      <template v-if="isAdmin">
+        您目前以「<strong>社務部管理員</strong>」身分登入。管理全校社團資料與各社團活動，請前往管理後台：
+        <div style="margin-top: 10px;">
+          <NuxtLink to="/admin" class="btn btn-sm">前往 /admin 管理後台 →</NuxtLink>
+        </div>
+      </template>
+      <template v-else>
+        請先使用已登記於白名單的社團 Google 帳號登入後管理社團簡介與活動。
+      </template>
     </div>
 
     <template v-else>
@@ -110,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-const { isClub } = useAuth()
+const { isClub, isAdmin } = useAuth()
 const { callGas } = useGasApi()
 
 const profile = reactive({ category: '學術性', intro: '', logo_base64: '' })

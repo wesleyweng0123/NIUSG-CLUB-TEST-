@@ -14,17 +14,17 @@
           <NuxtLink to="/consultation" class="nav-link">諮詢預約</NuxtLink>
           <NuxtLink v-if="isClub" to="/club/subsidy" class="nav-link">補助經費</NuxtLink>
           <NuxtLink v-if="isClub" to="/club/equipment" class="nav-link">器材借用</NuxtLink>
-          <NuxtLink v-if="isClub" to="/club/manage" class="nav-link">社團管理</NuxtLink>
+          <NuxtLink v-if="isClub" to="/club/manage" class="nav-link">社團專區</NuxtLink>
           <NuxtLink v-if="isAdmin" to="/admin" class="nav-link" style="color: #dc2626; font-weight: 700;">管理後台</NuxtLink>
         </nav>
 
-        <div style="display: flex; align-items: center; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; margin-left: auto;">
           <template v-if="loading">
             <span class="badge">驗證中...</span>
           </template>
-          <template v-else-if="isLoggedIn && user">
+          <template v-else-if="isLoggedIn && user && (user.club || user.isAdmin)">
             <span class="badge badge-blue">
-              {{ user.club ? user.club.club_name : (user.isAdmin ? '社務部管理員' : '一般帳號') }}
+              {{ user.club ? user.club.club_name : '社務部管理員' }}
             </span>
             <button class="btn btn-outline btn-sm" @click="logout">登出</button>
           </template>
@@ -35,7 +35,21 @@
 
     <main class="main-content">
       <div class="container">
-        <div v-if="authError" class="alert alert-error">{{ authError }}</div>
+        <div
+          v-if="authError"
+          class="alert alert-error"
+          style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;"
+        >
+          <span>{{ authError }}</span>
+          <button
+            type="button"
+            class="btn btn-sm"
+            style="background: transparent; color: #991b1b; border: 1px solid #fecaca; padding: 2px 8px;"
+            @click="authError = ''"
+          >
+            ✕
+          </button>
+        </div>
         <slot />
       </div>
     </main>

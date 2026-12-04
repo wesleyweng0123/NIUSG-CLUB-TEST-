@@ -9,7 +9,9 @@ const NOTION_TOKEN = process.env.NOTION_TOKEN || ''
 const NOTION_DATABASE_ID = process.env.NOTION_DATABASE_ID || ''
 
 const dataDir = path.resolve('public/data')
+const notionImgDir = path.resolve('public/images/notion')
 fs.mkdirSync(dataDir, { recursive: true })
+fs.mkdirSync(notionImgDir, { recursive: true })
 
 async function syncGasPublicData() {
   const target = path.join(dataDir, 'site-data.json')
@@ -25,7 +27,19 @@ async function syncGasPublicData() {
     if (!fs.existsSync(target)) {
       fs.writeFileSync(
         target,
-        JSON.stringify({ ok: true, generatedAt: new Date().toISOString(), bulletinFolderId: '', whitelist: [], clubs: [], events: [] }, null, 2),
+        JSON.stringify(
+          {
+            ok: true,
+            generatedAt: new Date().toISOString(),
+            bulletinFolderId: '',
+            consultationNotice: '',
+            whitelist: [],
+            clubs: [],
+            events: []
+          },
+          null,
+          2
+        ),
         'utf-8'
       )
     }
@@ -42,64 +56,222 @@ async function fetchWithBackoff(url, options, retries = 3) {
   throw new Error('Notion API rate limit exceeded')
 }
 
+function richTextToPlain(richTextArr) {
+  if (!Array.isArray(richTextArr)) return ''
+  return richTextArr.map((t) => t?.plain_text || '').join('')
+}
+
+function getExtFromContentType(ct, url) {
+  if (ct) {
+    if (ct.includes('webp')) return 'webp'
+    if (ct.includes('png')) return 'png'
+    if (ct.includes('jpeg') || ct.includes('jpg')) return 'jpg'
+    if (ct.includes('gif')) return 'gif'
+    if (ct.includes('svg')) return 'svg'
+  }
+  try {
+    const pathname = new URL(url).pathname
+    const ext = path.extname(pathname).replace('.', '').toLowerCase()
+    if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) return ext
+  } catch {}
+  return 'png'
+}
+
+async function downloadNotionImage(blockId, rawUrl) {
+  // 檢查是否已有快取檔案（避免重複下載）
+  const existing = fs.readdirSync(notionImgDir).find((f) => f.startsWith(`${blockId}.`))
+  if (existing) {
+    return `images/notion/${existing}`
+  }
+  const res = await fetch(rawUrl)
+  if (!res.ok) throw new Error(`Image HTTP ${res.status}`)
+  const ct = res.headers.get('content-type') || ''
+  const ext = getExtFromContentType(ct, rawUrl)
+  const fileName = `${blockId}.${ext}`
+  const buf = Buffer.from(await res.arrayBuffer())
+  fs.writeFileSync(path.join(notionImgDir, fileName), buf)
+  return `images/notion/${fileName}`
+}
+
+async function fetchPageBlocks(pageId) {
+  const blocks = []
+  let cursor = undefined
+  const headers = {
+    Authorization: `Bearer ${NOTION_TOKEN}`,
+    'Notion-Version': '2022-06-28'
+  }
+
+  do {
+    const qs = cursor ? `?page_size=100&start_cursor=${encodeURIComponent(cursor)}` : '?page_size=100'
+    const res = await fetchWithBackoff(`https://api.notion.com/v1/blocks/${pageId}/children${qs}`, { headers })
+    if (!res.ok) break
+    const data = await res.json()
+    for (const b of data.results || []) {
+      const t = b.type
+      if (t === 'paragraph') {
+        const text = richTextToPlain(b.paragraph?.rich_text)
+        if (text) blocks.push({ id: b.id, type: 'paragraph', text })
+      } else if (t === 'heading_1' || t === 'heading_2' || t === 'heading_3') {
+        const text = richTextToPlain(b[t]?.rich_text)
+        if (text) blocks.push({ id: b.id, type: t, text })
+      } else if (t === 'bulleted_list_item' || t === 'numbered_list_item') {
+        const text = richTextToPlain(b[t]?.rich_text)
+        if (text) blocks.push({ id: b.id, type: t, text })
+      } else if (t === 'callout') {
+        const text = richTextToPlain(b.callout?.rich_text)
+        const icon = b.callout?.icon?.emoji || '💡'
+        if (text) blocks.push({ id: b.id, type: 'callout', icon, text })
+      } else if (t === 'quote') {
+        const text = richTextToPlain(b.quote?.rich_text)
+        if (text) blocks.push({ id: b.id, type: 'quote', text })
+      } else if (t === 'divider') {
+        blocks.push({ id: b.id, type: 'divider' })
+      } else if (t === 'image') {
+        const imgObj = b.image
+        const caption = richTextToPlain(imgObj?.caption)
+        if (imgObj?.type === 'file' && imgObj.file?.url) {
+          try {
+            const localSrc = await downloadNotionImage(b.id, imgObj.file.url)
+            blocks.push({ id: b.id, type: 'image', src: localSrc, caption })
+          } catch (err) {
+            console.warn(`[sync] Image download failed (${b.id}): ${err.message}`)
+          }
+        } else if (imgObj?.type === 'external' && imgObj.external?.url) {
+          blocks.push({ id: b.id, type: 'image', src: imgObj.external.url, caption, external: true })
+        }
+      }
+    }
+    cursor = data.has_more ? data.next_cursor : undefined
+  } while (cursor)
+
+  return blocks
+}
+
+async function queryNotionPublishedPages() {
+  const queryBody = JSON.stringify({
+    filter: { property: '狀態', select: { equals: '已發布' } }
+  })
+  // 1. 優先嘗試經典 Database Query (Notion-Version: 2022-06-28)
+  const res = await fetchWithBackoff(`https://api.notion.com/v1/databases/${NOTION_DATABASE_ID}/query`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${NOTION_TOKEN}`,
+      'Notion-Version': '2022-06-28',
+      'Content-Type': 'application/json'
+    },
+    body: queryBody
+  })
+  if (res.ok) {
+    return await res.json()
+  }
+
+  // 2. 若遇到新版多資料來源資料庫錯誤 (HTTP 400)，改以 2025-09-03 取得 data_source_id 後查詢
+  if (res.status === 400) {
+    const dbRes = await fetchWithBackoff(`https://api.notion.com/v1/databases/${NOTION_DATABASE_ID}`, {
+      headers: {
+        Authorization: `Bearer ${NOTION_TOKEN}`,
+        'Notion-Version': '2025-09-03'
+      }
+    })
+    if (dbRes.ok) {
+      const dbInfo = await dbRes.json()
+      const dsId = dbInfo.data_sources?.[0]?.id
+      if (dsId) {
+        const dsRes = await fetchWithBackoff(`https://api.notion.com/v1/data_sources/${dsId}/query`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${NOTION_TOKEN}`,
+            'Notion-Version': '2025-09-03',
+            'Content-Type': 'application/json'
+          },
+          body: queryBody
+        })
+        if (dsRes.ok) return await dsRes.json()
+      }
+    }
+  }
+
+  throw new Error(`Notion HTTP ${res.status}`)
+}
+
 async function syncNotionAnnouncements() {
   const target = path.join(dataDir, 'announcements.json')
   if (!NOTION_TOKEN || !NOTION_DATABASE_ID) {
     console.log('[sync] NOTION_TOKEN or NOTION_DATABASE_ID not set; writing default announcements.')
-    if (!fs.existsSync(target)) {
-      const sample = {
-        generatedAt: new Date().toISOString(),
-        items: [
-          {
-            id: 'welcome-1',
-            title: '歡迎使用國立宜蘭大學學生會社務部系統',
-            category: '系統公告',
-            pinned: true,
-            date: new Date().toISOString().slice(0, 10),
-            summary: '本系統整合社團經費補助、器材借用、社團簡介活動管理與諮詢預約。請各社團先至「帳號申請」登記社團專用 Google 帳號。',
-            content: '歡迎來到全新上線的宜大學生會社務部系統！\n\n1. 一般訪客可免登入瀏覽公告、公開公布欄、全校社團活動與創社諮詢預約。\n2. 各社團請先提交「社務部系統帳號申請」，待幹部比對校內社團管理系統核准後，即可登入使用補助經費申請、器材借用與社團活動發布功能。'
-          },
-          {
-            id: 'reimburse-guide',
-            title: '社團補助經費核銷流程說明（紙本作業）',
-            category: '核銷說明',
-            pinned: true,
-            date: new Date().toISOString().slice(0, 10),
-            summary: '補助經費核銷作業統一採紙本送件，請於活動結束後兩週內檢附發票／收據與成果報告送交社務部。',
-            content: '【補助經費核銷流程】\n1. 線上填寫補助申請後，下載系統自動產製的 PDF 申請單列印並完成社團負責人簽章。\n2. 活動結束後，請整理合格憑證（統一發票需打學校統編，收據需有免用統一發票章與負責人私章）及活動成果照片。\n3. 將紙本核銷文件送交學生會社務部審核，您可隨時登入本系統查詢「核銷狀態」與「結案顯示」。'
-          }
-        ]
-      }
-      fs.writeFileSync(target, JSON.stringify(sample, null, 2), 'utf-8')
+    const sample = {
+      generatedAt: new Date().toISOString(),
+      source: 'default_fallback',
+      items: [
+        {
+          id: 'welcome-1',
+          title: '歡迎使用國立宜蘭大學學生會社務部系統（請設定 Notion Secrets 同步真實公告）',
+          category: '系統公告',
+          pinned: true,
+          order: 20,
+          date: new Date().toISOString().slice(0, 10),
+          summary: '尚未設定 GitHub Actions Secrets（NOTION_TOKEN / NOTION_DATABASE_ID），目前顯示預設範例公告。',
+          content: '尚未偵測到 Notion 同步金鑰，請管理員前往 GitHub Repo Settings -> Secrets and variables -> Actions 填入 NOTION_TOKEN 與 NOTION_DATABASE_ID，即可由 Notion「社務部系統公告資料庫」自由管理並同步公告。',
+          blocks: []
+        },
+        {
+          id: 'reimburse-guide',
+          title: '社團補助經費核銷流程說明（紙本作業）',
+          category: '核銷說明',
+          pinned: true,
+          order: 10,
+          date: new Date().toISOString().slice(0, 10),
+          summary: '補助經費核銷作業統一採紙本送件，請於活動結束後兩週內檢附發票／收據與成果報告送交社務部。',
+          content: '【補助經費核銷流程】\n1. 線上填寫補助申請後，下載系統自動產製的 PDF 申請單列印並完成社團負責人簽章。\n2. 活動結束後，請整理合格憑證（統一發票需打學校統編，收據需有免用統一發票章與負責人私章）及活動成果照片。\n3. 將紙本核銷文件送交學生會社務部審核，您可隨時登入本系統查詢「核銷狀態」與「結案顯示」。',
+          blocks: []
+        }
+      ]
     }
+    fs.writeFileSync(target, JSON.stringify(sample, null, 2), 'utf-8')
     return
   }
 
   try {
-    const res = await fetchWithBackoff(`https://api.notion.com/v1/databases/${NOTION_DATABASE_ID}/query`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${NOTION_TOKEN}`,
-        'Notion-Version': '2022-06-28',
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        filter: { property: '狀態', select: { equals: '已發布' } }
-      })
-    })
-    if (!res.ok) throw new Error(`Notion HTTP ${res.status}`)
-    const data = await res.json()
-    const items = (data.results || []).map((page) => {
+    const data = await queryNotionPublishedPages()
+    const items = []
+    for (const page of data.results || []) {
       const props = page.properties || {}
       const titleProp = Object.values(props).find((p) => p.type === 'title')
-      const title = titleProp?.title?.map((t) => t.plain_text).join('') || '未命名公告'
+      const title = richTextToPlain(titleProp?.title) || '未命名公告'
       const category = props['分類']?.select?.name || '一般公告'
       const pinned = Boolean(props['置頂']?.checkbox)
+      const order = typeof props['排序權重']?.number === 'number' ? props['排序權重'].number : 0
+      const externalUrl = props['外部連結']?.url || ''
       const date = props['發布日期']?.date?.start || page.created_time.slice(0, 10)
-      const summary = props['摘要']?.rich_text?.map((t) => t.plain_text).join('') || ''
-      return { id: page.id, title, category, pinned, date, summary, content: summary, url: page.url }
+      const explicitSummary = richTextToPlain(props['摘要']?.rich_text).trim()
+
+      const blocks = await fetchPageBlocks(page.id)
+      const plainContent = blocks
+        .filter((b) => b.text)
+        .map((b) => b.text)
+        .join('\n')
+
+      const summary = explicitSummary || (plainContent ? plainContent.slice(0, 90) + (plainContent.length > 90 ? '...' : '') : '')
+      items.push({
+        id: page.id,
+        title,
+        category,
+        pinned,
+        order,
+        date,
+        summary,
+        content: plainContent || explicitSummary,
+        blocks,
+        externalUrl
+      })
+    }
+
+    items.sort((a, b) => {
+      if (Number(b.pinned) !== Number(a.pinned)) return Number(b.pinned) - Number(a.pinned)
+      if ((b.order || 0) !== (a.order || 0)) return (b.order || 0) - (a.order || 0)
+      return String(b.date).localeCompare(String(a.date))
     })
-    fs.writeFileSync(target, JSON.stringify({ generatedAt: new Date().toISOString(), items }, null, 2), 'utf-8')
+
+    fs.writeFileSync(target, JSON.stringify({ generatedAt: new Date().toISOString(), source: 'notion', items }, null, 2), 'utf-8')
     console.log(`[sync] Synced ${items.length} Notion announcements -> ${target}`)
   } catch (err) {
     console.warn(`[sync] Notion sync failed: ${err.message}`)

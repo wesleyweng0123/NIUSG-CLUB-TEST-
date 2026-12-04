@@ -25,8 +25,10 @@
             <span class="badge badge-blue">{{ item.category }}</span>
             <span style="font-size: 0.82rem; color: var(--muted);">{{ item.date }}</span>
           </div>
-          <div style="font-weight: 700;">{{ item.title }}</div>
-          <div style="font-size: 0.88rem; color: var(--muted); margin-top: 2px;">{{ item.summary }}</div>
+          <NuxtLink :to="`/announcements#${item.id}`" style="font-weight: 700; color: var(--text); display: block;">
+            {{ item.title }}
+          </NuxtLink>
+          <div v-if="item.summary" style="font-size: 0.88rem; color: var(--muted); margin-top: 2px;">{{ item.summary }}</div>
         </div>
       </section>
 
@@ -56,7 +58,10 @@ const events = ref<any[]>([])
 
 onMounted(async () => {
   const [ann, site] = await Promise.all([fetchAnnouncements(), fetchSiteData()])
-  announcements.value = (ann.items || []).sort((a: any, b: any) => Number(b.pinned) - Number(a.pinned))
+  announcements.value = (ann.items || []).sort((a: any, b: any) => {
+    if (Number(b.pinned) !== Number(a.pinned)) return Number(b.pinned) - Number(a.pinned)
+    return (b.order || 0) - (a.order || 0)
+  })
   events.value = site.events || []
 })
 </script>

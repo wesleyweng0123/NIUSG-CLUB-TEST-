@@ -16,8 +16,17 @@ export function useAuth() {
   const authError = useState<string>('auth_error', () => '')
 
   const isLoggedIn = computed(() => !!user.value)
-  const isClub = computed(() => !!(user.value?.club || user.value?.isAdmin))
+  // 僅限已登記於白名單的社團帳號（社務部管理員不視為一般社團帳號，須由 /admin 管理全校社團與活動）
+  const isClub = computed(() => !!user.value?.club)
   const isAdmin = computed(() => !!user.value?.isAdmin)
+
+  function clearSessionToken() {
+    user.value = null
+    if (import.meta.client) {
+      sessionStorage.removeItem('niu_sa_id_token')
+      ;(window as any).google?.accounts?.id?.disableAutoSelect?.()
+    }
+  }
 
   async function verifySession(idToken?: string) {
     const token = idToken || (import.meta.client ? sessionStorage.getItem('niu_sa_id_token') : '')
@@ -26,16 +35,18 @@ export function useAuth() {
     authError.value = ''
     try {
       const res = await callGas<{ ok: boolean; user: AuthUser }>('whoami', {}, token)
+      if (!res.user?.isAdmin && !res.user?.club) {
+        clearSessionToken()
+        authError.value = `拒絕登入：此 Google 帳號（${res.user?.email || ''}）未登記於社團白名單或社務部管理員名單。若代表社團請先至「帳號申請」登記；一般同學與創社諮詢免登入即可使用。`
+        return
+      }
       user.value = res.user
       if (import.meta.client) {
         sessionStorage.setItem('niu_sa_id_token', token)
       }
     } catch (err: any) {
-      authError.value = err.message || '登入驗證失敗'
-      user.value = null
-      if (import.meta.client) {
-        sessionStorage.removeItem('niu_sa_id_token')
-      }
+      authError.value = err.message || '拒絕登入：登入驗證失敗或帳號無系統權限。'
+      clearSessionToken()
     } finally {
       loading.value = false
     }
@@ -70,11 +81,8 @@ export function useAuth() {
   }
 
   function logout() {
-    user.value = null
     authError.value = ''
-    if (import.meta.client) {
-      sessionStorage.removeItem('niu_sa_id_token')
-    }
+    clearSessionToken()
   }
 
   return {
