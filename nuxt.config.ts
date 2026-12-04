@@ -1,0 +1,31 @@
+export default defineNuxtConfig({
+  compatibilityDate: '2025-03-01',
+  devtools: { enabled: false },
+  ssr: false,
+  app: {
+    baseURL: process.env.NUXT_APP_BASE_URL || '/NIUSG-CLUB-TEST-/',
+    head: {
+      title: '國立宜蘭大學學生會社務部系統',
+      htmlAttrs: { lang: 'zh-TW' },
+      meta: [
+        { charset: 'utf-8' },
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { name: 'description', content: '國立宜蘭大學學生會社務部官方入口：公告、公布欄、社團活動、經費補助、器材借用與諮詢預約。' }
+      ],
+      link: [
+        { rel: 'preconnect', href: 'https://script.google.com' },
+        { rel: 'preconnect', href: 'https://script.googleusercontent.com' }
+      ],
+      script: [
+        { src: 'https://accounts.google.com/gsi/client', async: true, defer: true }
+      ]
+    }
+  },
+  css: ['~/assets/css/main.css'],
+  runtimeConfig: {
+    public: {
+      oauthClientId: process.env.NUXT_PUBLIC_OAUTH_CLIENT_ID || '441315557170-9o45a0u61tv4og9oim5vb87ksvlplkog.apps.googleusercontent.com',
+      gasApiUrl: process.env.NUXT_PUBLIC_GAS_API_URL || 'https://script.google.com/macros/s/AKfycbxZmDo7-E7Ed4Cwcd9jlRZjRWy3bY_2CtfM2s7IRJkH6MFTwXXAU7gKkjlu9HGcUSXH7A/exec'
+    }
+  }
+})

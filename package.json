@@ -1,0 +1,17 @@
+{
+  "name": "niu-sa-club-portal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "node scripts/sync-data.mjs",
+    "dev": "nuxt dev --port 3000",
+    "build": "nuxt build",
+    "generate": "node scripts/sync-data.mjs && nuxt generate",
+    "preview": "nuxt preview"
+  },
+  "dependencies": {
+    "nuxt": "^3.16.2",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  }
+}

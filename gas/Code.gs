@@ -1,0 +1,1303 @@
+/**
+ * 國立宜蘭大學學生會社務部系統 — Google Apps Script 無伺服器後端
+ * 對應規格書：SYSTEM_REQUIREMENTS_社務部系統需求規格書.md & AGENT_SPEC_免費社務網站架構.md
+ *
+ * 初次使用步驟：
+ * 1. 將本檔案貼入 Google Sheets（ID: 1h8t8Jp9lt8Eftvt722qE_8kC7A1J7D_LH-SaHEMLRgo）的「擴充功能 -> Apps Script」。
+ * 2. 在上方函式選單選擇 `setupSystem` 並點擊「執行」（首次會要求授權 Sheets / Drive / Docs / Calendar / Mail / ScriptApp）。
+ * 3. 點擊右上角「部署 -> 新增部署作業 -> 網頁應用程式」：
+ *    - 執行身分：我（公用 Gmail）
+ *    - 誰可以存取：所有人
+ * 4. 複製部署後的網頁應用程式網址（.../exec），提供給前端設定。
+ */
+
+// ==================== 基本設定與預設值 ====================
+const DEFAULTS = {
+  SPREADSHEET_ID: '1h8t8Jp9lt8Eftvt722qE_8kC7A1J7D_LH-SaHEMLRgo',
+  OAUTH_CLIENT_ID: '441315557170-9o45a0u61tv4og9oim5vb87ksvlplkog.apps.googleusercontent.com',
+  GITHUB_OWNER: 'wesleyweng0123',
+  GITHUB_REPO: 'NIUSG-CLUB-TEST-',
+  DEPLOY_COOLDOWN_MS: 6 * 60 * 1000, // 6 分鐘冷卻鎖
+  RETENTION_DAYS: 180 // 6 個月 (180 天) 自動清理
+};
+
+const SHEETS = {
+  WHITELIST: 'Whitelist',
+  ADMIN_WHITELIST: 'Admin_Whitelist',
+  ACCOUNT_REQUESTS: 'Account_Requests',
+  SUBSIDY_APPS: 'Subsidy_Apps',
+  EQUIPMENT_INVENTORY: 'Equipment_Inventory',
+  EQUIPMENT_LOANS: 'Equipment_Loans',
+  CLUBS_PROFILE: 'Clubs_Profile',
+  CLUB_EVENTS: 'Club_Events',
+  CONSULTATIONS: 'Consultations',
+  EMAIL_QUEUE: 'Email_Queue'
+};
+
+function getProp_(key, fallback) {
+  const val = PropertiesService.getScriptProperties().getProperty(key);
+  return val !== null && val !== '' ? val : (fallback !== undefined ? fallback : '');
+}
+
+function setProp_(key, val) {
+  PropertiesService.getScriptProperties().setProperty(key, String(val));
+}
+
+function getSpreadsheet_() {
+  return SpreadsheetApp.openById(getProp_('SPREADSHEET_ID', DEFAULTS.SPREADSHEET_ID));
+}
+
+// ==================== 一鍵系統初始化 ====================
+/**
+ * 一鍵建立 10 個試算表分頁、Google Drive 專屬資料夾、補助申請單 Docs 範本、共用日曆與定期排程觸發器。
+ * 可重複執行（已存在之資源會略過不覆蓋）。
+ */
+function setupSystem() {
+  const ss = getSpreadsheet_();
+  const ownerEmail = Session.getEffectiveUser().getEmail();
+
+  // 1. 建立 10 個資料表分頁與標題列
+  const schema = {
+    [SHEETS.WHITELIST]: ['club_id', 'club_name', 'email', 'masked_email', 'status', 'updated_at'],
+    [SHEETS.ADMIN_WHITELIST]: ['email', 'name', 'role'],
+    [SHEETS.ACCOUNT_REQUESTS]: ['req_id', 'club_name', 'email', 'applicant', 'phone', 'note', 'status', 'reviewed_at', 'created_at'],
+    [SHEETS.SUBSIDY_APPS]: ['app_id', 'club_id', 'club_name', 'title', 'event_date', 'total_amount', 'budget_json', 'pdf_file_id', 'pdf_url', 'pdf_created_at', 'apply_status', 'reimburse_status', 'is_closed', 'admin_note', 'created_at', 'updated_at'],
+    [SHEETS.EQUIPMENT_INVENTORY]: ['equip_id', 'name', 'total_qty', 'note'],
+    [SHEETS.EQUIPMENT_LOANS]: ['loan_id', 'club_id', 'club_name', 'equip_id', 'equip_name', 'qty', 'borrow_date', 'return_date', 'purpose', 'status', 'admin_note', 'created_at', 'updated_at'],
+    [SHEETS.CLUBS_PROFILE]: ['club_id', 'club_name', 'category', 'intro', 'logo_drive_id', 'links_json', 'updated_at'],
+    [SHEETS.CLUB_EVENTS]: ['event_id', 'club_id', 'club_name', 'title', 'event_date', 'location', 'desc', 'image_drive_id', 'created_at'],
+    [SHEETS.CONSULTATIONS]: ['consult_id', 'queue_no', 'type', 'club_or_name', 'email', 'phone', 'topic', 'slot_1', 'slot_2', 'slot_3', 'slot_4', 'slot_5', 'confirmed_slot', 'calendar_event_id', 'status', 'admin_note', 'created_at'],
+    [SHEETS.EMAIL_QUEUE]: ['mail_id', 'to', 'subject', 'body', 'status', 'sent_at', 'created_at']
+  };
+
+  Object.keys(schema).forEach(function (name) {
+    let sheet = ss.getSheetByName(name);
+    if (!sheet) {
+      sheet = ss.insertSheet(name);
+    }
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(schema[name]);
+      sheet.setFrozenRows(1);
+    }
+  });
+
+  // 自動將腳本擁有者加入 Admin_Whitelist（若尚未有管理員）
+  const adminSheet = ss.getSheetByName(SHEETS.ADMIN_WHITELIST);
+  if (adminSheet.getLastRow() <= 1 && ownerEmail) {
+    adminSheet.appendRow([ownerEmail.toLowerCase(), '系統主管理員', 'super_admin']);
+  }
+
+  // 自動建立範例器材庫存（若為空）
+  const invSheet = ss.getSheetByName(SHEETS.EQUIPMENT_INVENTORY);
+  if (invSheet.getLastRow() <= 1) {
+    invSheet.appendRow(['EQ-001', '工業用延長線 (15米)', 10, '附捲線盤']);
+    invSheet.appendRow(['EQ-002', '折疊長桌 (180cm)', 8, '社博與攤位適用']);
+    invSheet.appendRow(['EQ-003', '攜帶式無線擴音機', 4, '附無線麥克風2支']);
+  }
+
+  // 2. 建立 Google Drive 根資料夾與子資料夾
+  const rootFolder = getOrCreateFolder_(getProp_('DRIVE_ROOT_FOLDER_ID'), 'NIU_SA_社務部系統檔案', null);
+  setProp_('DRIVE_ROOT_FOLDER_ID', rootFolder.getId());
+
+  const bulletinFolder = getOrCreateFolder_(getProp_('DRIVE_BULLETIN_FOLDER_ID'), '01_公布欄公開資料夾', rootFolder);
+  bulletinFolder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  setProp_('DRIVE_BULLETIN_FOLDER_ID', bulletinFolder.getId());
+
+  const pdfFolder = getOrCreateFolder_(getProp_('DRIVE_PDF_FOLDER_ID'), '02_補助經費PDF輸出(180天清理)', rootFolder);
+  pdfFolder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  setProp_('DRIVE_PDF_FOLDER_ID', pdfFolder.getId());
+
+  const imgFolder = getOrCreateFolder_(getProp_('DRIVE_IMAGES_FOLDER_ID'), '03_社團圖片上傳', rootFolder);
+  imgFolder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  setProp_('DRIVE_IMAGES_FOLDER_ID', imgFolder.getId());
+
+  // 3. 建立補助經費申請單 Google Docs 範本
+  let templateId = getProp_('SUBSIDY_TEMPLATE_DOC_ID');
+  let templateValid = false;
+  if (templateId) {
+    try {
+      DriveApp.getFileById(templateId);
+      templateValid = true;
+    } catch (e) {}
+  }
+  if (!templateValid) {
+    const doc = DocumentApp.create('補助經費申請單範本');
+    const body = doc.getBody();
+    body.appendParagraph('國立宜蘭大學學生會社務部 — 社團活動補助經費申請單')
+      .setHeading(DocumentApp.ParagraphHeading.HEADING1)
+      .setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+    body.appendParagraph('申請案號：{{app_id}}　　申請日期：{{created_at}}');
+    body.appendParagraph('申請社團：{{club_name}} ({{club_id}})');
+    body.appendParagraph('活動名稱：{{title}}');
+    body.appendParagraph('活動日期：{{event_date}}');
+    body.appendParagraph('申請補助總金額：新台幣 {{total_amount}} 元整');
+    body.appendParagraph('');
+    body.appendParagraph('經費預算明細表：').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    body.appendTable([
+      ['項目名稱', '單價 (元)', '數量', '小計 (元)', '備註']
+    ]);
+    body.appendParagraph('');
+    body.appendParagraph('社團負責人簽章：＿＿＿＿＿＿＿＿　　社務部審核簽章：＿＿＿＿＿＿＿＿');
+    doc.saveAndClose();
+
+    const docFile = DriveApp.getFileById(doc.getId());
+    docFile.moveTo(rootFolder);
+    templateId = doc.getId();
+    setProp_('SUBSIDY_TEMPLATE_DOC_ID', templateId);
+  }
+
+  // 4. 建立共用諮詢預約 Google Calendar
+  let calId = getProp_('CALENDAR_ID');
+  let calValid = false;
+  if (calId) {
+    try {
+      if (CalendarApp.getCalendarById(calId)) calValid = true;
+    } catch (e) {}
+  }
+  if (!calValid) {
+    const existingCals = CalendarApp.getCalendarsByName('社務部諮詢預約');
+    const cal = existingCals.length > 0
+      ? existingCals[0]
+      : CalendarApp.createCalendar('社務部諮詢預約', { timeZone: 'Asia/Taipei' });
+    calId = cal.getId();
+    setProp_('CALENDAR_ID', calId);
+  }
+
+  // 5. 寫入基本設定與通知信箱
+  setProp_('SPREADSHEET_ID', DEFAULTS.SPREADSHEET_ID);
+  setProp_('OAUTH_CLIENT_ID', DEFAULTS.OAUTH_CLIENT_ID);
+  setProp_('GITHUB_OWNER', DEFAULTS.GITHUB_OWNER);
+  setProp_('GITHUB_REPO', DEFAULTS.GITHUB_REPO);
+  if (!getProp_('ADMIN_NOTIFY_EMAIL') && ownerEmail) {
+    setProp_('ADMIN_NOTIFY_EMAIL', ownerEmail);
+  }
+
+  // 6. 安裝定期排程觸發器（冪等，不重複建立）
+  ensureTrigger_('dailyMaintenance', 'daily');
+  ensureTrigger_('processDeployQueue', 'every5Minutes');
+
+  const summary = {
+    spreadsheetId: ss.getId(),
+    rootFolderId: rootFolder.getId(),
+    bulletinFolderId: bulletinFolder.getId(),
+    pdfFolderId: pdfFolder.getId(),
+    imagesFolderId: imgFolder.getId(),
+    subsidyTemplateDocId: templateId,
+    calendarId: calId,
+    adminEmail: getProp_('ADMIN_NOTIFY_EMAIL')
+  };
+  Logger.log('=== 系統初始化完成 ===\n' + JSON.stringify(summary, null, 2));
+  return summary;
+}
+
+function getOrCreateFolder_(existingId, name, parentFolder) {
+  if (existingId) {
+    try {
+      const f = DriveApp.getFolderById(existingId);
+      if (!f.isTrashed()) return f;
+    } catch (e) {}
+  }
+  const search = parentFolder ? parentFolder.getFoldersByName(name) : DriveApp.getFoldersByName(name);
+  if (search.hasNext()) return search.next();
+  return parentFolder ? parentFolder.createFolder(name) : DriveApp.createFolder(name);
+}
+
+function ensureTrigger_(handlerName, schedule) {
+  const triggers = ScriptApp.getProjectTriggers();
+  for (let i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === handlerName) return;
+  }
+  if (schedule === 'daily') {
+    ScriptApp.newTrigger(handlerName).timeBased().everyDays(1).atHour(3).create();
+  } else if (schedule === 'every5Minutes') {
+    ScriptApp.newTrigger(handlerName).timeBased().everyMinutes(5).create();
+  }
+}
+
+// ==================== HTTP 進入點 ====================
+function doGet(e) {
+  const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'health';
+  try {
+    if (action === 'health') {
+      return jsonOut_({
+        ok: true,
+        service: 'NIU-SA-Club-Portal GAS Backend',
+        timestamp: new Date().toISOString(),
+        bulletinFolderId: getProp_('DRIVE_BULLETIN_FOLDER_ID')
+      });
+    }
+    if (action === 'exportPublicData') {
+      // 供 GitHub Actions 建置靜態 JSON 使用（嚴格不含任何未隱碼個資）
+      return jsonOut_({
+        ok: true,
+        generatedAt: new Date().toISOString(),
+        bulletinFolderId: getProp_('DRIVE_BULLETIN_FOLDER_ID'),
+        whitelist: getPublicWhitelist_(),
+        clubs: getPublicClubs_(),
+        events: getPublicEvents_()
+      });
+    }
+    return jsonOut_({ ok: false, error: 'Unknown GET action: ' + action });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: err.message });
+  }
+}
+
+function doPost(e) {
+  try {
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonOut_({ ok: false, error: 'Empty request body' });
+    }
+    const req = JSON.parse(e.postData.contents);
+    const action = req.action;
+    const payload = req.payload || {};
+    const idToken = req.idToken || '';
+
+    // 公開端點（免登入）
+    if (action === 'getPublicConfig') {
+      return jsonOut_({
+        ok: true,
+        bulletinFolderId: getProp_('DRIVE_BULLETIN_FOLDER_ID'),
+        whitelist: getPublicWhitelist_()
+      });
+    }
+    if (action === 'submitAccountRequest') {
+      return jsonOut_(submitAccountRequest_(payload));
+    }
+    if (action === 'submitFoundingConsultation') {
+      return jsonOut_(submitConsultation_(payload, null, 'founding'));
+    }
+
+    // 以下端點皆須驗證 Google ID Token
+    const user = verifyIdToken_(idToken);
+    if (!user.ok) {
+      return jsonOut_({ ok: false, error: user.error, code: 'UNAUTHORIZED' });
+    }
+
+    if (action === 'whoami') {
+      return jsonOut_({ ok: true, user: user });
+    }
+
+    // 社團白名單端點（已登記社團或管理員皆可使用社團功能，或依角色檢核）
+    const requireClub = function () {
+      if (!user.club && !user.isAdmin) {
+        throw new Error('您的帳號尚未登記於社團白名單中，請先提交「社務部系統帳號申請」。');
+      }
+      return user.club || { club_id: 'ADMIN', club_name: '社務部測試' };
+    };
+
+    const requireAdmin = function () {
+      if (!user.isAdmin) {
+        throw new Error('權限不足：僅限社務部管理員存取。');
+      }
+    };
+
+    switch (action) {
+      // --- 模組二：補助經費 ---
+      case 'submitSubsidyApp':
+        return jsonOut_(submitSubsidyApp_(payload, requireClub()));
+      case 'listMySubsidies':
+        return jsonOut_(listMySubsidies_(requireClub()));
+
+      // --- 模組三：器材借用 ---
+      case 'queryEquipmentAvailability':
+        requireClub();
+        return jsonOut_(queryEquipmentAvailability_(payload.startDate, payload.endDate));
+      case 'submitEquipmentLoan':
+        return jsonOut_(submitEquipmentLoan_(payload, requireClub()));
+      case 'listMyLoans':
+        return jsonOut_(listMyLoans_(requireClub()));
+
+      // --- 模組四：社團簡介與活動 ---
+      case 'getMyClubData':
+        return jsonOut_(getMyClubData_(requireClub()));
+      case 'updateMyClubProfile':
+        return jsonOut_(updateMyClubProfile_(payload, requireClub()));
+      case 'saveMyClubEvent':
+        return jsonOut_(saveMyClubEvent_(payload, requireClub()));
+      case 'deleteMyClubEvent':
+        return jsonOut_(deleteMyClubEvent_(payload.event_id, requireClub()));
+      case 'triggerSiteDeploy':
+        requireClub();
+        return jsonOut_(triggerSiteDeploy_('club_update'));
+
+      // --- 模組五：行政諮詢 ---
+      case 'submitAdminConsultation':
+        return jsonOut_(submitConsultation_(payload, requireClub(), 'admin', user.email));
+      case 'listMyConsultations':
+        requireClub();
+        return jsonOut_(listMyConsultations_(user.email));
+
+      // --- 社務部管理後台 (/admin) ---
+      case 'adminGetDashboard':
+        requireAdmin();
+        return jsonOut_(adminGetDashboard_());
+      case 'adminReviewAccountRequest':
+        requireAdmin();
+        return jsonOut_(adminReviewAccountRequest_(payload));
+      case 'adminUpdateSubsidyStatus':
+        requireAdmin();
+        return jsonOut_(adminUpdateSubsidyStatus_(payload));
+      case 'adminReviewLoan':
+        requireAdmin();
+        return jsonOut_(adminReviewLoan_(payload));
+      case 'adminSaveEquipment':
+        requireAdmin();
+        return jsonOut_(adminSaveEquipment_(payload));
+      case 'adminConfirmConsultation':
+        requireAdmin();
+        return jsonOut_(adminConfirmConsultation_(payload));
+      case 'adminTriggerNotionSync':
+        requireAdmin();
+        return jsonOut_(triggerSiteDeploy_('notion_sync'));
+
+      default:
+        return jsonOut_({ ok: false, error: 'Unknown action: ' + action });
+    }
+  } catch (err) {
+    return jsonOut_({ ok: false, error: err.message || String(err) });
+  }
+}
+
+function jsonOut_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// ==================== JWT 身分驗證與白名單查詢 ====================
+function verifyIdToken_(idToken) {
+  if (!idToken) return { ok: false, error: '缺少登入憑證 (idToken)' };
+  const expectedAud = getProp_('OAUTH_CLIENT_ID', DEFAULTS.OAUTH_CLIENT_ID);
+  const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), {
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() !== 200) {
+    return { ok: false, error: '登入憑證無效或已過期，請重新登入。' };
+  }
+  const info = JSON.parse(res.getContentText());
+  if (info.aud !== expectedAud) {
+    return { ok: false, error: '無效的 OAuth Client ID (aud 不符)。' };
+  }
+  if (String(info.email_verified) !== 'true') {
+    return { ok: false, error: '此 Google 帳號信箱尚未驗證。' };
+  }
+  const email = String(info.email || '').trim().toLowerCase();
+
+  const admins = readSheetObjects_(SHEETS.ADMIN_WHITELIST);
+  const adminRow = admins.find(function (r) {
+    return String(r.email || '').trim().toLowerCase() === email;
+  });
+
+  const clubs = readSheetObjects_(SHEETS.WHITELIST);
+  const clubRow = clubs.find(function (r) {
+    return String(r.email || '').trim().toLowerCase() === email && String(r.status || '').toLowerCase() === 'active';
+  });
+
+  return {
+    ok: true,
+    email: email,
+    name: info.name || email,
+    picture: info.picture || '',
+    isAdmin: !!adminRow,
+    adminRole: adminRow ? adminRow.role : null,
+    club: clubRow ? { club_id: clubRow.club_id, club_name: clubRow.club_name } : null
+  };
+}
+
+function maskEmail_(email) {
+  const parts = String(email || '').trim().split('@');
+  if (parts.length !== 2) return '***';
+  const local = parts[0];
+  const domain = parts[1];
+  const visible = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return visible + '***@' + domain;
+}
+
+// ==================== 模組一：帳號申請與白名單 ====================
+function getPublicWhitelist_() {
+  const rows = readSheetObjects_(SHEETS.WHITELIST);
+  return rows
+    .filter(function (r) { return String(r.status || '').toLowerCase() === 'active'; })
+    .map(function (r) {
+      return {
+        club_id: r.club_id,
+        club_name: r.club_name,
+        masked_email: r.masked_email || maskEmail_(r.email),
+        updated_at: r.updated_at
+      };
+    });
+}
+
+function submitAccountRequest_(payload) {
+  if (payload.website_hp) {
+    return { ok: true, message: '申請已送出' }; // Honeypot 靜默擋下機器人
+  }
+  const clubName = String(payload.club_name || '').trim();
+  const email = String(payload.email || '').trim().toLowerCase();
+  const applicant = String(payload.applicant || '').trim();
+  const phone = String(payload.phone || '').trim();
+  const note = String(payload.note || '').trim();
+
+  if (!clubName || !email || !applicant) {
+    throw new Error('請填寫完整社團名稱、欲綁定 Google Email 與申請人姓名。');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEETS.ACCOUNT_REQUESTS);
+    const reqId = 'REQ-' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd-HHmmss');
+    const now = new Date().toISOString();
+    sheet.appendRow([reqId, clubName, email, applicant, phone, note, 'pending', '', now]);
+
+    notifyAdmin_('【新帳號申請】' + clubName, '社團：' + clubName + '\n申請綁定 Email：' + email + '\n申請人：' + applicant + '\n請至 /admin 後台比對校內社團管理系統後審核。');
+    return { ok: true, req_id: reqId, message: '帳號申請已送出，待社務部人工比對校內系統後將寄發通知信。' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminReviewAccountRequest_(payload) {
+  const reqId = payload.req_id;
+  const decision = payload.decision; // 'approved' | 'rejected'
+  const reason = String(payload.reason || '').trim();
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = getSpreadsheet_();
+    const reqSheet = ss.getSheetByName(SHEETS.ACCOUNT_REQUESTS);
+    const reqRows = readSheetObjects_(SHEETS.ACCOUNT_REQUESTS);
+    const idx = reqRows.findIndex(function (r) { return r.req_id === reqId; });
+    if (idx === -1) throw new Error('找不到申請案件：' + reqId);
+    const req = reqRows[idx];
+    const now = new Date().toISOString();
+
+    reqSheet.getRange(idx + 2, 7).setValue(decision);
+    reqSheet.getRange(idx + 2, 8).setValue(now);
+
+    if (decision === 'approved') {
+      const wlSheet = ss.getSheetByName(SHEETS.WHITELIST);
+      const wlRows = readSheetObjects_(SHEETS.WHITELIST);
+      let clubId = '';
+      // 維持每社團限綁定 1 個 Google 帳號：停用同名稱舊帳號
+      for (let i = 0; i < wlRows.length; i++) {
+        if (String(wlRows[i].club_name).trim() === String(req.club_name).trim()) {
+          clubId = wlRows[i].club_id;
+          wlSheet.getRange(i + 2, 5).setValue('inactive');
+          wlSheet.getRange(i + 2, 6).setValue(now);
+        }
+      }
+      if (!clubId) {
+        clubId = 'CLUB-' + String(wlRows.length + 1).padStart(3, '0');
+      }
+      wlSheet.appendRow([clubId, req.club_name, req.email, maskEmail_(req.email), 'active', now]);
+
+      // 同步確認 Clubs_Profile 有此社團基本資料列
+      const cpRows = readSheetObjects_(SHEETS.CLUBS_PROFILE);
+      if (!cpRows.some(function (c) { return c.club_id === clubId; })) {
+        ss.getSheetByName(SHEETS.CLUBS_PROFILE).appendRow([clubId, req.club_name, '未分類', '', '', '{}', now]);
+      }
+
+      enqueueOrSendEmail_(
+        req.email,
+        '【宜大學生會社務部】系統帳號申請已核准',
+        req.applicant + ' 您好：\n\n您代表「' + req.club_name + '」申請綁定的社務部系統帳號（' + req.email + '）已審核通過！\n現在可以使用此 Google 帳號登入社務部網站使用經費補助、器材借用與社團管理功能。'
+      );
+      triggerSiteDeploy_('whitelist_update');
+    } else {
+      enqueueOrSendEmail_(
+        req.email,
+        '【宜大學生會社務部】系統帳號申請審核結果通知',
+        req.applicant + ' 您好：\n\n您代表「' + req.club_name + '」申請綁定的社務部系統帳號未通過審核。\n原因：' + (reason || '與校內社團管理系統登記信箱不符，請確認後重新申請。')
+      );
+    }
+    return { ok: true, status: decision };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ==================== 模組二：社團補助經費系統 ====================
+function submitSubsidyApp_(payload, club) {
+  const title = String(payload.title || '').trim();
+  const eventDate = String(payload.event_date || '').trim();
+  const budgetItems = Array.isArray(payload.budget_items) ? payload.budget_items : [];
+  if (!title || !eventDate || budgetItems.length === 0) {
+    throw new Error('請填寫活動名稱、日期與至少一筆預算明細。');
+  }
+
+  let totalAmount = 0;
+  budgetItems.forEach(function (item) {
+    const sub = Number(item.unit_price || 0) * Number(item.qty || 0);
+    item.subtotal = sub;
+    totalAmount += sub;
+  });
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const dateStr = Utilities.formatDate(now, 'Asia/Taipei', 'yyyy-MM-dd');
+  const appId = 'SUB-' + Utilities.formatDate(now, 'Asia/Taipei', 'yyyyMMdd-HHmmss');
+
+  // 複製 Google Docs 範本套印並轉存 PDF
+  const templateId = getProp_('SUBSIDY_TEMPLATE_DOC_ID');
+  const pdfFolderId = getProp_('DRIVE_PDF_FOLDER_ID');
+  let pdfFileId = '';
+  let pdfUrl = '';
+
+  if (templateId && pdfFolderId) {
+    const tempFile = DriveApp.getFileById(templateId).makeCopy(appId + '_' + club.club_name + '_temp');
+    const doc = DocumentApp.openById(tempFile.getId());
+    const body = doc.getBody();
+    body.replaceText('\\{\\{app_id\\}\\}', appId);
+    body.replaceText('\\{\\{created_at\\}\\}', dateStr);
+    body.replaceText('\\{\\{club_name\\}\\}', club.club_name);
+    body.replaceText('\\{\\{club_id\\}\\}', club.club_id);
+    body.replaceText('\\{\\{title\\}\\}', title);
+    body.replaceText('\\{\\{event_date\\}\\}', eventDate);
+    body.replaceText('\\{\\{total_amount\\}\\}', String(totalAmount));
+
+    const tables = body.getTables();
+    if (tables.length > 0) {
+      const table = tables[0];
+      budgetItems.forEach(function (item) {
+        const row = table.appendTableRow();
+        row.appendTableCell(String(item.name || ''));
+        row.appendTableCell(String(item.unit_price || 0));
+        row.appendTableCell(String(item.qty || 0));
+        row.appendTableCell(String(item.subtotal || 0));
+        row.appendTableCell(String(item.note || ''));
+      });
+    }
+    doc.saveAndClose();
+
+    const pdfBlob = tempFile.getAs('application/pdf').setName(appId + '_' + club.club_name + '_補助申請單.pdf');
+    const pdfFile = DriveApp.getFolderById(pdfFolderId).createFile(pdfBlob);
+    pdfFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    pdfFileId = pdfFile.getId();
+    pdfUrl = pdfFile.getUrl();
+
+    // 隨即刪除暫存的複製 Docs 檔
+    tempFile.setTrashed(true);
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    getSpreadsheet_().getSheetByName(SHEETS.SUBSIDY_APPS).appendRow([
+      appId, club.club_id, club.club_name, title, eventDate, totalAmount,
+      JSON.stringify(budgetItems), pdfFileId, pdfUrl, nowIso,
+      '待審核', '未核銷', '未結案', '', nowIso, nowIso
+    ]);
+  } finally {
+    lock.releaseLock();
+  }
+
+  notifyAdmin_('【新補助經費申請】' + club.club_name + ' - ' + title, '案號：' + appId + '\n總金額：$' + totalAmount + '\nPDF：' + pdfUrl);
+  return { ok: true, app_id: appId, total_amount: totalAmount, pdf_url: pdfUrl };
+}
+
+function listMySubsidies_(club) {
+  const rows = readSheetObjects_(SHEETS.SUBSIDY_APPS);
+  return {
+    ok: true,
+    items: rows.filter(function (r) { return r.club_id === club.club_id; }).reverse()
+  };
+}
+
+function adminUpdateSubsidyStatus_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEETS.SUBSIDY_APPS);
+    const rows = readSheetObjects_(SHEETS.SUBSIDY_APPS);
+    const idx = rows.findIndex(function (r) { return r.app_id === payload.app_id; });
+    if (idx === -1) throw new Error('找不到補助案件：' + payload.app_id);
+    const row = rows[idx];
+    const now = new Date().toISOString();
+
+    if (payload.apply_status) sheet.getRange(idx + 2, 11).setValue(payload.apply_status);
+    if (payload.reimburse_status) sheet.getRange(idx + 2, 12).setValue(payload.reimburse_status);
+    if (payload.is_closed) sheet.getRange(idx + 2, 13).setValue(payload.is_closed);
+    if (payload.admin_note !== undefined) sheet.getRange(idx + 2, 14).setValue(payload.admin_note);
+    sheet.getRange(idx + 2, 16).setValue(now);
+
+    const clubEmail = findClubEmail_(row.club_id);
+    if (clubEmail) {
+      enqueueOrSendEmail_(
+        clubEmail,
+        '【社務部補助經費狀態更新】' + row.title + ' (' + row.app_id + ')',
+        row.club_name + ' 您好：\n\n貴社團的補助申請案件狀態已更新：\n- 申請審核：' + (payload.apply_status || row.apply_status) +
+        '\n- 核銷狀態：' + (payload.reimburse_status || row.reimburse_status) +
+        '\n- 結案顯示：' + (payload.is_closed || row.is_closed) +
+        '\n- 審核備註：' + (payload.admin_note || row.admin_note || '無')
+      );
+    }
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ==================== 模組三：社團器材借用系統 ====================
+function queryEquipmentAvailability_(startDate, endDate) {
+  const inventory = readSheetObjects_(SHEETS.EQUIPMENT_INVENTORY);
+  const loans = readSheetObjects_(SHEETS.EQUIPMENT_LOANS);
+  const todayStr = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  const qStart = startDate || todayStr;
+  const qEnd = endDate || qStart;
+
+  const result = inventory.map(function (eq) {
+    const totalQty = Number(eq.total_qty || 0);
+    let maxUsed = 0;
+    let overdueHeld = 0;
+
+    // 計算逾期未還（已過原定歸還日且未點歸還，視為持續佔用至今日以後含所有未來預約日）
+    loans.forEach(function (loan) {
+      if (loan.equip_id !== eq.equip_id) return;
+      if (loan.status === 'rejected' || loan.status === 'returned') return;
+
+      const qty = Number(loan.qty || 0);
+      const bDate = String(loan.borrow_date).slice(0, 10);
+      const rDate = String(loan.return_date).slice(0, 10);
+
+      if (loan.status === 'approved' && rDate < todayStr) {
+        // 逾期未歸還：只要查詢結束日 >= 今日，即持續佔用
+        if (qEnd >= todayStr) {
+          overdueHeld += qty;
+        }
+        return;
+      }
+
+      // 一般重疊檢查（pending 送出即暫扣、approved 持續佔用）
+      if (bDate <= qEnd && rDate >= qStart) {
+        maxUsed += qty;
+      }
+    });
+
+    const usedTotal = maxUsed + overdueHeld;
+    return {
+      equip_id: eq.equip_id,
+      name: eq.name,
+      total_qty: totalQty,
+      used_qty: usedTotal,
+      overdue_held_qty: overdueHeld,
+      available_qty: totalQty - usedTotal,
+      note: eq.note
+    };
+  });
+
+  return { ok: true, startDate: qStart, endDate: qEnd, items: result };
+}
+
+function submitEquipmentLoan_(payload, club) {
+  const equipId = String(payload.equip_id || '').trim();
+  const qty = Number(payload.qty || 0);
+  const borrowDate = String(payload.borrow_date || '').slice(0, 10);
+  const returnDate = String(payload.return_date || '').slice(0, 10);
+  const purpose = String(payload.purpose || '').trim();
+
+  if (!equipId || qty <= 0 || !borrowDate || !returnDate || borrowDate > returnDate) {
+    throw new Error('請填寫正確的器材、數量與借出／預計歸還日期。');
+  }
+
+  // 強制防超借排隊鎖
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const avail = queryEquipmentAvailability_(borrowDate, returnDate);
+    const eq = avail.items.find(function (i) { return i.equip_id === equipId; });
+    if (!eq) throw new Error('找不到器材編號：' + equipId);
+    if (eq.available_qty < qty) {
+      throw new Error('庫存不足！「' + eq.name + '」於所選日期區間剩餘可借數量為 ' + eq.available_qty + '。');
+    }
+
+    const now = new Date().toISOString();
+    const loanId = 'LOAN-' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd-HHmmss');
+    getSpreadsheet_().getSheetByName(SHEETS.EQUIPMENT_LOANS).appendRow([
+      loanId, club.club_id, club.club_name, equipId, eq.name, qty,
+      borrowDate, returnDate, purpose, 'pending', '', now, now
+    ]);
+
+    notifyAdmin_('【新器材借用預約】' + club.club_name, '借用單號：' + loanId + '\n器材：' + eq.name + ' x ' + qty + '\n日期：' + borrowDate + ' ~ ' + returnDate);
+    return { ok: true, loan_id: loanId, message: '借用預約已送出並暫扣庫存，請靜候社務部審核。' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function listMyLoans_(club) {
+  const todayStr = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  const rows = readSheetObjects_(SHEETS.EQUIPMENT_LOANS)
+    .filter(function (r) { return r.club_id === club.club_id; })
+    .map(function (r) {
+      r.display_status = computeLoanDisplayStatus_(r, todayStr);
+      return r;
+    });
+  return { ok: true, items: rows.reverse() };
+}
+
+function computeLoanDisplayStatus_(loan, todayStr) {
+  if (loan.status === 'pending') return '待審核';
+  if (loan.status === 'rejected') return '已駁回';
+  if (loan.status === 'returned') return '已歸還';
+  if (loan.status === 'approved') {
+    const bDate = String(loan.borrow_date).slice(0, 10);
+    const rDate = String(loan.return_date).slice(0, 10);
+    if (rDate < todayStr) return '逾期未還';
+    if (bDate <= todayStr) return '借出中';
+    return '已核准';
+  }
+  return loan.status;
+}
+
+function adminReviewLoan_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEETS.EQUIPMENT_LOANS);
+    const rows = readSheetObjects_(SHEETS.EQUIPMENT_LOANS);
+    const idx = rows.findIndex(function (r) { return r.loan_id === payload.loan_id; });
+    if (idx === -1) throw new Error('找不到器材借用紀錄：' + payload.loan_id);
+    const row = rows[idx];
+    const now = new Date().toISOString();
+
+    sheet.getRange(idx + 2, 10).setValue(payload.status); // approved | rejected | returned
+    if (payload.admin_note !== undefined) sheet.getRange(idx + 2, 11).setValue(payload.admin_note);
+    sheet.getRange(idx + 2, 13).setValue(now);
+
+    const clubEmail = findClubEmail_(row.club_id);
+    if (clubEmail) {
+      enqueueOrSendEmail_(
+        clubEmail,
+        '【社務部器材借用狀態更新】' + row.equip_name + ' (' + row.loan_id + ')',
+        row.club_name + ' 您好：\n\n貴社團的器材借用單（' + row.equip_name + ' x ' + row.qty + '，' + row.borrow_date + ' ~ ' + row.return_date + '）狀態已更新為：' + payload.status + '\n備註：' + (payload.admin_note || '無')
+      );
+    }
+    checkNegativeInventoryAlerts_();
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminSaveEquipment_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEETS.EQUIPMENT_INVENTORY);
+    const rows = readSheetObjects_(SHEETS.EQUIPMENT_INVENTORY);
+    const idx = rows.findIndex(function (r) { return r.equip_id === payload.equip_id; });
+    if (idx !== -1) {
+      sheet.getRange(idx + 2, 2).setValue(payload.name);
+      sheet.getRange(idx + 2, 3).setValue(Number(payload.total_qty || 0));
+      sheet.getRange(idx + 2, 4).setValue(payload.note || '');
+    } else {
+      const id = payload.equip_id || ('EQ-' + String(rows.length + 1).padStart(3, '0'));
+      sheet.appendRow([id, payload.name, Number(payload.total_qty || 0), payload.note || '']);
+    }
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * 負庫存提前預警：若因逾期未歸還導致未來預約可用數量 < 0，自動寄信（＋選配 Discord）警示社務部。
+ */
+function checkNegativeInventoryAlerts_() {
+  const inventory = readSheetObjects_(SHEETS.EQUIPMENT_INVENTORY);
+  const loans = readSheetObjects_(SHEETS.EQUIPMENT_LOANS);
+  const todayStr = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  const alerts = [];
+
+  inventory.forEach(function (eq) {
+    const totalQty = Number(eq.total_qty || 0);
+    const eqLoans = loans.filter(function (l) {
+      return l.equip_id === eq.equip_id && (l.status === 'approved' || l.status === 'pending');
+    });
+    const overdueLoans = eqLoans.filter(function (l) {
+      return l.status === 'approved' && String(l.return_date).slice(0, 10) < todayStr;
+    });
+    if (overdueLoans.length === 0) return;
+
+    const overdueQty = overdueLoans.reduce(function (s, l) { return s + Number(l.qty || 0); }, 0);
+    const futureLoans = eqLoans.filter(function (l) {
+      return String(l.return_date).slice(0, 10) >= todayStr;
+    });
+
+    futureLoans.forEach(function (fl) {
+      const bDate = String(fl.borrow_date).slice(0, 10);
+      const rDate = String(fl.return_date).slice(0, 10);
+      let overlappingQty = 0;
+      futureLoans.forEach(function (other) {
+        if (String(other.borrow_date).slice(0, 10) <= rDate && String(other.return_date).slice(0, 10) >= bDate) {
+          overlappingQty += Number(other.qty || 0);
+        }
+      });
+      const projectedAvail = totalQty - overdueQty - overlappingQty;
+      if (projectedAvail < 0) {
+        alerts.push(
+          '器材「' + eq.name + '」預計負庫存（' + projectedAvail + '）！\n' +
+          '  - 逾期未還：' + overdueLoans.map(function (o) { return o.club_name + '(' + o.qty + '個, 原定' + o.return_date + ')'; }).join('、') + '\n' +
+          '  - 受影響預約：' + fl.club_name + ' (' + fl.loan_id + ', ' + bDate + '~' + rDate + ', 借 ' + fl.qty + ' 個)'
+        );
+      }
+    });
+  });
+
+  if (alerts.length > 0) {
+    notifyAdmin_('【緊急預警】社務部器材逾期導致未來預約負庫存', alerts.join('\n\n'));
+  }
+  return alerts;
+}
+
+// ==================== 模組四：社團簡介、活動與冷卻佇列部署 ====================
+function getPublicClubs_() {
+  return readSheetObjects_(SHEETS.CLUBS_PROFILE).map(function (c) {
+    return {
+      club_id: c.club_id,
+      club_name: c.club_name,
+      category: c.category,
+      intro: c.intro,
+      logo_drive_id: c.logo_drive_id,
+      logo_url: c.logo_drive_id ? ('https://drive.google.com/thumbnail?id=' + c.logo_drive_id + '&sz=w400') : '',
+      links: safeJsonParse_(c.links_json, {}),
+      updated_at: c.updated_at
+    };
+  });
+}
+
+function getPublicEvents_() {
+  return readSheetObjects_(SHEETS.CLUB_EVENTS).map(function (ev) {
+    return {
+      event_id: ev.event_id,
+      club_id: ev.club_id,
+      club_name: ev.club_name,
+      title: ev.title,
+      event_date: ev.event_date,
+      location: ev.location,
+      desc: ev.desc,
+      image_drive_id: ev.image_drive_id,
+      image_url: ev.image_drive_id ? ('https://drive.google.com/thumbnail?id=' + ev.image_drive_id + '&sz=w1200') : '',
+      created_at: ev.created_at
+    };
+  }).reverse();
+}
+
+function getMyClubData_(club) {
+  const profile = getPublicClubs_().find(function (c) { return c.club_id === club.club_id; }) || {
+    club_id: club.club_id, club_name: club.club_name, category: '', intro: '', logo_drive_id: '', links: {}
+  };
+  const events = getPublicEvents_().filter(function (e) { return e.club_id === club.club_id; });
+  return { ok: true, profile: profile, events: events };
+}
+
+function updateMyClubProfile_(payload, club) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEETS.CLUBS_PROFILE);
+    const rows = readSheetObjects_(SHEETS.CLUBS_PROFILE);
+    const idx = rows.findIndex(function (r) { return r.club_id === club.club_id; });
+    const now = new Date().toISOString();
+
+    let logoId = idx !== -1 ? rows[idx].logo_drive_id : '';
+    if (payload.logo_base64) {
+      logoId = saveBase64Image_(payload.logo_base64, club.club_id + '_logo');
+    }
+
+    const rowData = [
+      club.club_id,
+      club.club_name,
+      String(payload.category || ''),
+      String(payload.intro || ''),
+      logoId,
+      JSON.stringify(payload.links || {}),
+      now
+    ];
+    if (idx !== -1) {
+      sheet.getRange(idx + 2, 1, 1, rowData.length).setValues([rowData]);
+    } else {
+      sheet.appendRow(rowData);
+    }
+    return { ok: true, logo_drive_id: logoId };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveMyClubEvent_(payload, club) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEETS.CLUB_EVENTS);
+    const rows = readSheetObjects_(SHEETS.CLUB_EVENTS);
+    const now = new Date().toISOString();
+    const isEdit = !!payload.event_id;
+    const idx = isEdit ? rows.findIndex(function (r) { return r.event_id === payload.event_id && r.club_id === club.club_id; }) : -1;
+
+    let imageId = idx !== -1 ? rows[idx].image_drive_id : '';
+    if (payload.image_base64) {
+      imageId = saveBase64Image_(payload.image_base64, club.club_id + '_evt_' + Date.now());
+    }
+
+    const eventId = idx !== -1 ? rows[idx].event_id : ('EVT-' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd-HHmmss'));
+    const rowData = [
+      eventId,
+      club.club_id,
+      club.club_name,
+      String(payload.title || '').trim(),
+      String(payload.event_date || '').trim(),
+      String(payload.location || '').trim(),
+      String(payload.desc || '').trim(),
+      imageId,
+      idx !== -1 ? rows[idx].created_at : now
+    ];
+    if (idx !== -1) {
+      sheet.getRange(idx + 2, 1, 1, rowData.length).setValues([rowData]);
+    } else {
+      sheet.appendRow(rowData);
+    }
+    return { ok: true, event_id: eventId };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteMyClubEvent_(eventId, club) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEETS.CLUB_EVENTS);
+    const rows = readSheetObjects_(SHEETS.CLUB_EVENTS);
+    const idx = rows.findIndex(function (r) { return r.event_id === eventId && r.club_id === club.club_id; });
+    if (idx === -1) throw new Error('找不到該活動或無權限刪除。');
+    if (rows[idx].image_drive_id) {
+      try { DriveApp.getFileById(rows[idx].image_drive_id).setTrashed(true); } catch (e) {}
+    }
+    sheet.deleteRow(idx + 2);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveBase64Image_(dataUrl, fileNamePrefix) {
+  const folderId = getProp_('DRIVE_IMAGES_FOLDER_ID');
+  const match = String(dataUrl).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) throw new Error('圖片格式錯誤，須為 Base64 Data URL');
+  const mime = match[1];
+  const bytes = Utilities.base64Decode(match[2]);
+  if (bytes.length > 10 * 1024 * 1024) throw new Error('圖片大小不可超過 10 MB');
+  const ext = mime.split('/')[1] || 'png';
+  const blob = Utilities.newBlob(bytes, mime, fileNamePrefix + '.' + ext);
+  const file = DriveApp.getFolderById(folderId).createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return file.getId();
+}
+
+/**
+ * 6 分鐘冷卻鎖 + PENDING_DEPLOY 佇列機制，確保絕不漏發 GitHub Actions repository_dispatch
+ */
+function triggerSiteDeploy_(reason) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const lastTs = Number(getProp_('LAST_DEPLOY_TS', '0'));
+    const now = Date.now();
+    if (now - lastTs >= DEFAULTS.DEPLOY_COOLDOWN_MS) {
+      const dispatched = sendGitHubDispatch_(reason || 'manual_trigger');
+      setProp_('LAST_DEPLOY_TS', String(now));
+      setProp_('PENDING_DEPLOY', 'false');
+      return {
+        ok: true,
+        queued: false,
+        dispatched: dispatched,
+        message: dispatched ? '已立即觸發網站重建，約 1～2 分鐘後更新上線。' : '尚未設定 GITHUB_PAT，已記錄更新狀態（請管理員於 Script Properties 填入 GITHUB_PAT）。'
+      };
+    } else {
+      setProp_('PENDING_DEPLOY', 'true');
+      const remainSec = Math.ceil((DEFAULTS.DEPLOY_COOLDOWN_MS - (now - lastTs)) / 1000);
+      return {
+        ok: true,
+        queued: true,
+        message: '目前處於網站重建冷卻期（剩餘約 ' + remainSec + ' 秒），已排入佇列，系統將於冷卻結束後自動補發重建！'
+      };
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function processDeployQueue() {
+  if (getProp_('PENDING_DEPLOY', 'false') !== 'true') return;
+  const lastTs = Number(getProp_('LAST_DEPLOY_TS', '0'));
+  if (Date.now() - lastTs >= DEFAULTS.DEPLOY_COOLDOWN_MS) {
+    sendGitHubDispatch_('queued_deploy');
+    setProp_('LAST_DEPLOY_TS', String(Date.now()));
+    setProp_('PENDING_DEPLOY', 'false');
+  }
+}
+
+function sendGitHubDispatch_(reason) {
+  const pat = getProp_('GITHUB_PAT');
+  if (!pat) return false;
+  const owner = getProp_('GITHUB_OWNER', DEFAULTS.GITHUB_OWNER);
+  const repo = getProp_('GITHUB_REPO', DEFAULTS.GITHUB_REPO);
+  const url = 'https://api.github.com/repos/' + owner + '/' + repo + '/dispatches';
+  const res = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {
+      Authorization: 'Bearer ' + pat,
+      Accept: 'application/vnd.github+json'
+    },
+    payload: JSON.stringify({ event_type: 'rebuild_site', client_payload: { reason: reason } }),
+    muteHttpExceptions: true
+  });
+  return res.getResponseCode() >= 200 && res.getResponseCode() < 300;
+}
+
+// ==================== 模組五：諮詢預約系統（行政＋創社＋共用日曆） ====================
+function submitConsultation_(payload, club, type, verifiedEmail) {
+  if (payload.website_hp) {
+    return { ok: true, message: '預約已送出' }; // Honeypot
+  }
+  const email = (verifiedEmail || String(payload.email || '').trim()).toLowerCase();
+  const clubOrName = type === 'admin' ? club.club_name : String(payload.club_or_name || '').trim();
+  const phone = String(payload.phone || '').trim();
+  const topic = String(payload.topic || '').trim();
+  const slots = Array.isArray(payload.slots) ? payload.slots : [];
+
+  if (!email || !clubOrName || !topic || slots.filter(Boolean).length === 0) {
+    throw new Error('請填寫完整聯絡資訊、諮詢事由與至少 1 個志願時段。');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEETS.CONSULTATIONS);
+    const rows = readSheetObjects_(SHEETS.CONSULTATIONS);
+
+    // 創社諮詢（免登入）簡易頻率限制：同一 Email 24 小時內限送 1 次
+    if (type === 'founding') {
+      const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+      const recent = rows.some(function (r) {
+        return r.type === 'founding' &&
+          String(r.email || '').toLowerCase() === email &&
+          new Date(r.created_at).getTime() > oneDayAgo;
+      });
+      if (recent) {
+        throw new Error('同一個 Email 24 小時內限提交一次創社諮詢預約，請稍後再試。');
+      }
+    }
+
+    const queueNo = rows.length + 1;
+    const consultId = 'CON-' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd-HHmmss');
+    const now = new Date().toISOString();
+
+    sheet.appendRow([
+      consultId, queueNo, type, clubOrName, email, phone, topic,
+      slots[0] || '', slots[1] || '', slots[2] || '', slots[3] || '', slots[4] || '',
+      '', '', '待確認', '', now
+    ]);
+
+    const label = type === 'admin' ? '[行政諮詢]' : '[創社諮詢]';
+    notifyAdmin_('【新諮詢預約】' + label + ' ' + clubOrName + ' (排隊序號 #' + queueNo + ')', '事由：' + topic + '\n志願時段：\n' + slots.filter(Boolean).join('\n'));
+    return { ok: true, consult_id: consultId, queue_no: queueNo };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function listMyConsultations_(email) {
+  const rows = readSheetObjects_(SHEETS.CONSULTATIONS)
+    .filter(function (r) { return String(r.email || '').toLowerCase() === email.toLowerCase(); });
+  return { ok: true, items: rows.reverse() };
+}
+
+function adminConfirmConsultation_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEETS.CONSULTATIONS);
+    const rows = readSheetObjects_(SHEETS.CONSULTATIONS);
+    const idx = rows.findIndex(function (r) { return r.consult_id === payload.consult_id; });
+    if (idx === -1) throw new Error('找不到諮詢預約：' + payload.consult_id);
+    const row = rows[idx];
+
+    let calEventId = '';
+    const confirmedSlot = String(payload.confirmed_slot || '').trim();
+    const status = payload.status || '已確認';
+
+    // 若核准並有具體時段（例如 "2026-12-10 09:00~11:00"），自動寫入共用 Google Calendar
+    if (status === '已確認' && confirmedSlot) {
+      const parsed = parseSlotToDates_(confirmedSlot);
+      const calId = getProp_('CALENDAR_ID');
+      if (parsed && calId) {
+        const cal = CalendarApp.getCalendarById(calId);
+        if (cal) {
+          const prefix = row.type === 'admin' ? '[行政諮詢]' : '[創社諮詢]';
+          const ev = cal.createEvent(
+            prefix + ' ' + row.club_or_name,
+            parsed.start,
+            parsed.end,
+            { description: '預約編號：' + row.consult_id + '\nEmail：' + row.email + '\n電話：' + row.phone + '\n諮詢事由：' + row.topic }
+          );
+          calEventId = ev.getId();
+        }
+      }
+    }
+
+    sheet.getRange(idx + 2, 13).setValue(confirmedSlot);
+    sheet.getRange(idx + 2, 14).setValue(calEventId);
+    sheet.getRange(idx + 2, 15).setValue(status);
+    if (payload.admin_note !== undefined) sheet.getRange(idx + 2, 16).setValue(payload.admin_note);
+
+    enqueueOrSendEmail_(
+      row.email,
+      '【宜大學生會社務部】諮詢預約確認通知 (' + row.consult_id + ')',
+      row.club_or_name + ' 您好：\n\n您的諮詢預約狀態已更新為：' + status +
+      '\n確認晤談時段：' + (confirmedSlot || '尚未排定') +
+      '\n備註：' + (payload.admin_note || '無')
+    );
+
+    return { ok: true, calendar_event_id: calEventId };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function parseSlotToDates_(slotStr) {
+  // 支援格式："2026-12-10 09:00~11:00" 或 "2026-12-10 (星期四) 09:00~11:00"
+  const m = String(slotStr).match(/(\d{4}-\d{2}-\d{2}).*?(\d{2}:\d{2})\s*[~-]\s*(\d{2}:\d{2})/);
+  if (!m) return null;
+  const start = new Date(m[1] + 'T' + m[2] + ':00+08:00');
+  const end = new Date(m[1] + 'T' + m[3] + ':00+08:00');
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return null;
+  return { start: start, end: end };
+}
+
+// ==================== 社務部管理後台總覽 ====================
+function adminGetDashboard_() {
+  const todayStr = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  const loans = readSheetObjects_(SHEETS.EQUIPMENT_LOANS).map(function (l) {
+    l.display_status = computeLoanDisplayStatus_(l, todayStr);
+    return l;
+  });
+  return {
+    ok: true,
+    accountRequests: readSheetObjects_(SHEETS.ACCOUNT_REQUESTS).reverse(),
+    subsidies: readSheetObjects_(SHEETS.SUBSIDY_APPS).reverse(),
+    inventory: readSheetObjects_(SHEETS.EQUIPMENT_INVENTORY),
+    loans: loans.reverse(),
+    consultations: readSheetObjects_(SHEETS.CONSULTATIONS),
+    pendingDeploy: getProp_('PENDING_DEPLOY', 'false') === 'true'
+  };
+}
+
+// ==================== 寄信封裝（預留未來 1,500 封擴充）與每日維護 ====================
+function enqueueOrSendEmail_(to, subject, body) {
+  const now = new Date().toISOString();
+  const mailId = 'MAIL-' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd-HHmmss');
+  let status = 'sent';
+  try {
+    MailApp.sendEmail({ to: to, subject: subject, body: body });
+  } catch (err) {
+    status = 'failed: ' + err.message;
+  }
+  try {
+    getSpreadsheet_().getSheetByName(SHEETS.EMAIL_QUEUE).appendRow([mailId, to, subject, body, status, now, now]);
+  } catch (e) {}
+}
+
+function notifyAdmin_(subject, body) {
+  const adminEmail = getProp_('ADMIN_NOTIFY_EMAIL');
+  if (adminEmail) {
+    enqueueOrSendEmail_(adminEmail, subject, body);
+  }
+  const webhook = getProp_('DISCORD_WEBHOOK_URL');
+  if (webhook) {
+    try {
+      UrlFetchApp.fetch(webhook, {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify({ content: '**' + subject + '**\n' + body }),
+        muteHttpExceptions: true
+      });
+    } catch (e) {}
+  }
+}
+
+/**
+ * 每日排程維護（建議凌晨 3 點自動執行）：
+ * 1. 刪除建立超過 180 天的補助經費 PDF
+ * 2. 刪除建立超過 180 天的社團活動與對應 Drive 圖片，並標記需重建靜態站
+ * 3. 檢查器材逾期負庫存預警
+ */
+function dailyMaintenance() {
+  const cutoffMs = Date.now() - DEFAULTS.RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+  // 1. 清理超過 180 天之補助 PDF
+  const pdfFolderId = getProp_('DRIVE_PDF_FOLDER_ID');
+  if (pdfFolderId) {
+    const files = DriveApp.getFolderById(pdfFolderId).getFiles();
+    while (files.hasNext()) {
+      const f = files.next();
+      if (f.getDateCreated().getTime() < cutoffMs) {
+        f.setTrashed(true);
+      }
+    }
+  }
+
+  // 2. 清理超過 180 天之社團活動與圖片
+  const evSheet = getSpreadsheet_().getSheetByName(SHEETS.CLUB_EVENTS);
+  const evRows = readSheetObjects_(SHEETS.CLUB_EVENTS);
+  let deletedAny = false;
+  for (let i = evRows.length - 1; i >= 0; i--) {
+    const createdMs = new Date(evRows[i].created_at).getTime();
+    if (!isNaN(createdMs) && createdMs < cutoffMs) {
+      if (evRows[i].image_drive_id) {
+        try { DriveApp.getFileById(evRows[i].image_drive_id).setTrashed(true); } catch (e) {}
+      }
+      evSheet.deleteRow(i + 2);
+      deletedAny = true;
+    }
+  }
+  if (deletedAny) {
+    setProp_('PENDING_DEPLOY', 'true');
+  }
+
+  // 3. 負庫存提前預警
+  checkNegativeInventoryAlerts_();
+}
+
+// ==================== 工具函式 ====================
+function readSheetObjects_(sheetName) {
+  const sheet = getSpreadsheet_().getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() <= 1) return [];
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const out = [];
+  for (let r = 1; r < values.length; r++) {
+    const obj = {};
+    for (let c = 0; c < headers.length; c++) {
+      const val = values[r][c];
+      obj[headers[c]] = (val instanceof Date) ? val.toISOString() : val;
+    }
+    out.push(obj);
+  }
+  return out;
+}
+
+function findClubEmail_(clubId) {
+  const rows = readSheetObjects_(SHEETS.WHITELIST);
+  const hit = rows.find(function (r) { return r.club_id === clubId && String(r.status).toLowerCase() === 'active'; });
+  return hit ? hit.email : '';
+}
+
+function safeJsonParse_(str, fallback) {
+  try { return JSON.parse(str); } catch (e) { return fallback; }
+}
