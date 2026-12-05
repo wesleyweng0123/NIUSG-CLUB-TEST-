@@ -6,7 +6,7 @@
         <button class="btn btn-outline btn-sm" :disabled="!!busyMap['refresh']" @click="loadDashboard">
           {{ busyMap['refresh'] ? '⏳ 載入中...' : '🔄 重新整理' }}
         </button>
-        <button class="btn btn-outline btn-sm" @click="setTab('guide')">📖 內容與 Notion 修改說明</button>
+        <button class="btn btn-outline btn-sm" @click="tab = 'guide'">📖 內容與 Notion 修改說明</button>
         <button class="btn btn-success btn-sm" :disabled="syncing || !!busyMap['notion']" @click="syncNotion">
           {{ syncing ? '⏳ 觸發同步中...' : '📢 立即同步發布 Notion 公告' }}
         </button>
@@ -40,14 +40,14 @@
 
     <template v-else>
       <div class="tabs">
-        <button class="tab-btn" :class="{ active: tab === 'accounts' }" @click="setTab('accounts')">帳號申請 ({{ pendingAccountRequests.length }})</button>
-        <button class="tab-btn" :class="{ active: tab === 'subsidies' }" @click="setTab('subsidies')">補助經費 ({{ data.subsidies.length }})</button>
-        <button class="tab-btn" :class="{ active: tab === 'loans' }" @click="setTab('loans')">器材借用 ({{ data.loans.length }})</button>
-        <button class="tab-btn" :class="{ active: tab === 'consults' }" @click="setTab('consults')">諮詢預約 ({{ data.consultations.length }})</button>
-        <button class="tab-btn" :class="{ active: tab === 'clubs' }" @click="setTab('clubs')">社團與活動管理 ({{ data.clubs.length }}/{{ data.clubEvents.length }})</button>
-        <button class="tab-btn" :class="{ active: tab === 'admins' }" @click="setTab('admins')">👮 管理員設定 ({{ data.admins.length }})</button>
-        <button class="tab-btn" :class="{ active: tab === 'usage' }" @click="setTab('usage')">📊 系統用量監控</button>
-        <button class="tab-btn" :class="{ active: tab === 'guide' }" @click="setTab('guide')">📖 Notion 與內容維護指南</button>
+        <button class="tab-btn" :class="{ active: tab === 'accounts' }" @click="tab = 'accounts'">帳號申請 ({{ pendingAccountRequests.length }})</button>
+        <button class="tab-btn" :class="{ active: tab === 'subsidies' }" @click="tab = 'subsidies'">補助經費 ({{ data.subsidies.length }})</button>
+        <button class="tab-btn" :class="{ active: tab === 'loans' }" @click="tab = 'loans'">器材借用 ({{ data.loans.length }})</button>
+        <button class="tab-btn" :class="{ active: tab === 'consults' }" @click="tab = 'consults'">諮詢預約 ({{ data.consultations.length }})</button>
+        <button class="tab-btn" :class="{ active: tab === 'clubs' }" @click="tab = 'clubs'">社團與活動管理 ({{ data.clubs.length }}/{{ data.clubEvents.length }})</button>
+        <button class="tab-btn" :class="{ active: tab === 'admins' }" @click="tab = 'admins'">👮 管理員設定 ({{ data.admins.length }})</button>
+        <button class="tab-btn" :class="{ active: tab === 'usage' }" @click="tab = 'usage'">📊 系統用量監控</button>
+        <button class="tab-btn" :class="{ active: tab === 'guide' }" @click="tab = 'guide'">📖 Notion 與內容維護指南</button>
       </div>
 
       <!-- 1. 帳號申請（拆分為待審核清單 & 申請紀錄查詢） -->
@@ -879,34 +879,11 @@
 </template>
 
 <script setup lang="ts">
-type AdminTab = 'accounts' | 'subsidies' | 'loans' | 'consults' | 'clubs' | 'admins' | 'usage' | 'guide'
-const validTabs: AdminTab[] = ['accounts', 'subsidies', 'loans', 'consults', 'clubs', 'admins', 'usage', 'guide']
-
-const route = useRoute()
-const router = useRouter()
 const { isAdmin, user } = useAuth()
 const { callGas } = useGasApi()
 const { fetchAnnouncements } = useStaticData()
 
-const initialTab = validTabs.includes(String(route.query.tab) as AdminTab)
-  ? (String(route.query.tab) as AdminTab)
-  : 'accounts'
-const tab = ref<AdminTab>(initialTab)
-
-function setTab(t: AdminTab) {
-  tab.value = t
-  router.replace({ query: { ...route.query, tab: t } })
-}
-
-watch(
-  () => route.query.tab,
-  (q) => {
-    const val = String(q || '') as AdminTab
-    if (validTabs.includes(val) && tab.value !== val) {
-      tab.value = val
-    }
-  }
-)
+const tab = ref<'accounts' | 'subsidies' | 'loans' | 'consults' | 'clubs' | 'admins' | 'usage' | 'guide'>('accounts')
 const toast = ref('')
 const busyMessage = ref('')
 const busyMap = reactive<Record<string, boolean>>({})
