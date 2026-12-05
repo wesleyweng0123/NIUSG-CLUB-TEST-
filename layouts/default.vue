@@ -23,8 +23,6 @@
           <NuxtLink to="/clubs" class="nav-link">社團與活動</NuxtLink>
           <NuxtLink to="/accounts" class="nav-link">帳號申請</NuxtLink>
           <NuxtLink to="/consultation" class="nav-link">諮詢預約</NuxtLink>
-          <NuxtLink v-if="isClub" to="/club/subsidy" class="nav-link">補助經費</NuxtLink>
-          <NuxtLink v-if="isClub" to="/club/equipment" class="nav-link">器材借用</NuxtLink>
           <NuxtLink v-if="isClub" to="/club/manage" class="nav-link">社團專區</NuxtLink>
           <NuxtLink v-if="isAdmin" to="/admin" class="nav-link" style="color: #dc2626; font-weight: 700;">管理後台</NuxtLink>
         </nav>
