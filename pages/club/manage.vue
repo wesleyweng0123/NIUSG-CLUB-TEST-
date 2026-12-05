@@ -45,7 +45,7 @@
             </div>
             <div class="form-group">
               <label>上傳／更換社徽（上限 10 MB）</label>
-              <input type="file" accept="image/*" @change="onLogoFile" />
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" @change="onLogoFile" />
             </div>
             <button class="btn" type="submit" :disabled="savingProfile">
               {{ savingProfile ? '⏳ 儲存中，請稍候...' : '儲存社團簡介' }}
@@ -80,7 +80,7 @@
             </div>
             <div class="form-group">
               <label>活動海報（限 1 張圖片）</label>
-              <input type="file" accept="image/*" @change="onEventFile" />
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" @change="onEventFile" />
             </div>
             <button class="btn" type="submit" :disabled="savingEvent">
               {{ savingEvent ? '⏳ 發布中，請稍候...' : '儲存活動' }}

@@ -255,7 +255,8 @@ async function syncNotionAnnouncements() {
       const title = richTextToPlain(titleProp?.title) || '未命名公告'
       const category = props['分類']?.select?.name || '一般公告'
       const pinned = Boolean(props['置頂']?.checkbox)
-      const externalUrl = props['外部連結']?.url || ''
+      const rawExternalUrl = String(props['外部連結']?.url || '').trim()
+      const externalUrl = /^https?:\/\//i.test(rawExternalUrl) ? rawExternalUrl : ''
       const date = props['發布日期']?.date?.start || page.created_time.slice(0, 10)
       const createdTime = page.created_time || ''
       const explicitSummary = richTextToPlain(props['摘要']?.rich_text).trim()

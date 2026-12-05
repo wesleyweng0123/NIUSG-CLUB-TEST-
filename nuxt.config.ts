@@ -10,7 +10,11 @@ export default defineNuxtConfig({
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { name: 'description', content: '國立宜蘭大學學生會社務部官方入口：公告、公布欄、社團活動、經費補助、器材借用與諮詢預約。' }
+        { name: 'description', content: '國立宜蘭大學學生會社務部官方入口：公告、公布欄、社團活動、經費補助、器材借用與諮詢預約。' },
+        {
+          'http-equiv': 'Content-Security-Policy',
+          content: "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com; frame-src https://accounts.google.com https://drive.google.com; object-src 'none'; base-uri 'self'"
+        }
       ],
       link: [
         { rel: 'preconnect', href: 'https://script.google.com' },

@@ -420,6 +420,12 @@ function verifyIdToken_(idToken) {
   if (info.aud !== expectedAud) {
     return { ok: false, error: '無效的 OAuth Client ID (aud 不符)。' };
   }
+  if (info.iss !== 'https://accounts.google.com' && info.iss !== 'accounts.google.com') {
+    return { ok: false, error: '無效的登入憑證簽發者 (iss 不符)。' };
+  }
+  if (!info.exp || Number(info.exp) * 1000 <= Date.now()) {
+    return { ok: false, error: '登入憑證已過期，請重新登入。' };
+  }
   if (String(info.email_verified) !== 'true') {
     return { ok: false, error: '此 Google 帳號信箱尚未驗證。' };
   }
@@ -487,6 +493,26 @@ function submitAccountRequest_(payload) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
+    enforcePublicRateLimit_('public_account_req', 20, 50);
+
+    const existing = readSheetObjects_(SHEETS.ACCOUNT_REQUESTS);
+    const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const dupPending = existing.some(function (r) {
+      return String(r.status || '').toLowerCase() === 'pending' &&
+        (String(r.email || '').toLowerCase() === email || String(r.club_name || '').trim() === clubName);
+    });
+    if (dupPending) {
+      throw new Error('該社團或 Email 已有待審核的帳號申請，請勿重複送出。');
+    }
+    const recentSame = existing.some(function (r) {
+      const createdMs = new Date(r.created_at).getTime();
+      return !isNaN(createdMs) && createdMs > oneDayAgo &&
+        (String(r.email || '').toLowerCase() === email || String(r.club_name || '').trim() === clubName);
+    });
+    if (recentSame) {
+      throw new Error('同一社團或 Email 24 小時內限提交一次帳號申請，請稍後再試。');
+    }
+
     const sheet = getSpreadsheet_().getSheetByName(SHEETS.ACCOUNT_REQUESTS);
     const reqId = 'REQ-' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd-HHmmss');
     const now = new Date().toISOString();
@@ -896,7 +922,7 @@ function checkNegativeInventoryAlerts_() {
   });
 
   if (alerts.length > 0) {
-    notifyAdmin_('【緊急預警】社務部器材逾期導致未來預約負庫存', alerts.join('\n\n'));
+    notifyAdmin_('【緊急預警】社務部器材逾期導致未來預約負庫存', alerts.join('\n\n'), true);
   }
   return alerts;
 }
@@ -1034,12 +1060,14 @@ function deleteMyClubEvent_(eventId, club) {
 
 function saveBase64Image_(dataUrl, fileNamePrefix) {
   const folderId = getProp_('DRIVE_IMAGES_FOLDER_ID');
-  const match = String(dataUrl).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-  if (!match) throw new Error('圖片格式錯誤，須為 Base64 Data URL');
-  const mime = match[1];
+  const match = String(dataUrl).match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,(.+)$/i);
+  if (!match) throw new Error('僅支援 PNG、JPG、WEBP 或 GIF 圖片格式（禁止上傳 SVG）');
+  const rawMime = match[1].toLowerCase();
+  const mime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
   const bytes = Utilities.base64Decode(match[2]);
   if (bytes.length > 10 * 1024 * 1024) throw new Error('圖片大小不可超過 10 MB');
-  const ext = mime.split('/')[1] || 'png';
+  const extMap = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+  const ext = extMap[mime] || 'png';
   const blob = Utilities.newBlob(bytes, mime, fileNamePrefix + '.' + ext);
   const file = DriveApp.getFolderById(folderId).createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
@@ -1136,8 +1164,9 @@ function submitConsultation_(payload, club, type, verifiedEmail) {
     const sheet = getSpreadsheet_().getSheetByName(SHEETS.CONSULTATIONS);
     const rows = readSheetObjects_(SHEETS.CONSULTATIONS);
 
-    // 創社諮詢（免登入）簡易頻率限制：同一 Email 24 小時內限送 1 次
+    // 創社諮詢（免登入）頻率限制：全站每小時/每日上限 ＋ 同一 Email 24 小時內限送 1 次
     if (type === 'founding') {
+      enforcePublicRateLimit_('public_founding_consult', 20, 50);
       const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
       const recent = rows.some(function (r) {
         return r.type === 'founding' &&
@@ -1716,10 +1745,21 @@ function enqueueOrSendEmail_(to, subject, body) {
   } catch (e) {}
 }
 
-function notifyAdmin_(subject, body) {
+function notifyAdmin_(subject, body, isUrgent) {
   const adminEmail = getProp_('ADMIN_NOTIFY_EMAIL');
   if (adminEmail) {
-    enqueueOrSendEmail_(adminEmail, subject, body);
+    // 寄信額度熔斷保護：非緊急通知於今日剩餘 <= 30 封時停止寄信，保留額度給正式核准／預警信
+    let canSendMail = true;
+    if (!isUrgent) {
+      try {
+        if (MailApp.getRemainingDailyQuota() <= 30) {
+          canSendMail = false;
+        }
+      } catch (e) {}
+    }
+    if (canSendMail) {
+      enqueueOrSendEmail_(adminEmail, subject, body);
+    }
   }
   const webhook = getProp_('DISCORD_WEBHOOK_URL');
   if (webhook) {
@@ -1733,6 +1773,29 @@ function notifyAdmin_(subject, body) {
       });
     } catch (e) {}
   }
+}
+
+function enforcePublicRateLimit_(bucketKey, hourlyMax, dailyMax) {
+  const now = new Date();
+  const dayKey = Utilities.formatDate(now, 'Asia/Taipei', 'yyyy-MM-dd');
+  const hourKey = Utilities.formatDate(now, 'Asia/Taipei', 'yyyy-MM-dd-HH');
+
+  const savedDay = getProp_('RL_' + bucketKey + '_D_KEY', '');
+  const dayCount = savedDay === dayKey ? Number(getProp_('RL_' + bucketKey + '_D_CNT', '0')) : 0;
+  if (dayCount >= dailyMax) {
+    throw new Error('今日公開表單送出次數已達系統上限，請明日再試或直接聯繫社務部。');
+  }
+
+  const savedHour = getProp_('RL_' + bucketKey + '_H_KEY', '');
+  const hourCount = savedHour === hourKey ? Number(getProp_('RL_' + bucketKey + '_H_CNT', '0')) : 0;
+  if (hourCount >= hourlyMax) {
+    throw new Error('目前送出請求過於頻繁，請於下一小時再試。');
+  }
+
+  setProp_('RL_' + bucketKey + '_D_KEY', dayKey);
+  setProp_('RL_' + bucketKey + '_D_CNT', String(dayCount + 1));
+  setProp_('RL_' + bucketKey + '_H_KEY', hourKey);
+  setProp_('RL_' + bucketKey + '_H_CNT', String(hourCount + 1));
 }
 
 /**

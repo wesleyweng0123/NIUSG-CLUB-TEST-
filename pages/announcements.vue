@@ -59,8 +59,8 @@
           {{ activeItem.content || activeItem.summary || '（無內文）' }}
         </p>
 
-        <div v-if="activeItem.externalUrl" style="margin-top: 18px;">
-          <a :href="activeItem.externalUrl" target="_blank" rel="noopener" class="btn btn-sm">
+        <div v-if="safeExternalUrl" style="margin-top: 18px;">
+          <a :href="safeExternalUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm">
             開啟相關連結 ↗
           </a>
         </div>
@@ -135,6 +135,11 @@ const activeItem = computed(() => {
   const qId = String(route.query.id || '')
   if (!qId) return null
   return items.value.find((i) => i.id === qId) || null
+})
+
+const safeExternalUrl = computed(() => {
+  const raw = String(activeItem.value?.externalUrl || '').trim()
+  return /^https?:\/\//i.test(raw) ? raw : ''
 })
 
 function resolveImgSrc(block: any) {
