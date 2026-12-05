@@ -207,3 +207,138 @@ th { background: #f1f5f9; font-weight: 700; white-space: nowrap; }
 .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
 
 .hp-field { display: none !important; }
+
+/* ==================== 管理後台 (/admin) 與社團專區 (/club/*) 左側選單佈局 ==================== */
+.portal-body {
+  display: flex;
+  min-height: calc(100vh - 65px);
+  position: relative;
+}
+
+.portal-sidebar {
+  width: 224px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 10px 8px 20px;
+  transition: width 0.2s ease;
+  overflow-x: hidden;
+}
+
+.portal-sidebar.collapsed {
+  width: 62px;
+}
+
+.portal-collapse-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 4px 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+
+.portal-collapse-btn {
+  background: #f1f5f9;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 9px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.portal-collapse-btn:hover {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.portal-nav-group {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #64748b;
+  padding: 8px 10px 4px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.portal-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  margin-bottom: 2px;
+}
+
+.portal-nav-item:hover,
+.portal-nav-item.active {
+  background: var(--primary-light);
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.portal-sidebar.collapsed .portal-nav-item {
+  justify-content: center;
+  padding: 10px 6px;
+}
+
+.portal-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.portal-content {
+  flex: 1;
+  padding: 24px 26px 44px;
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.portal-mobile-btn {
+  display: none;
+}
+
+.portal-drawer-backdrop {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .portal-mobile-btn {
+    display: inline-flex;
+  }
+  .portal-sidebar {
+    position: fixed;
+    top: 64px;
+    left: 0;
+    bottom: 0;
+    z-index: 70;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    width: 236px !important;
+  }
+  .portal-sidebar.mobile-open {
+    transform: translateX(0);
+    box-shadow: 6px 0 24px rgba(15, 23, 42, 0.16);
+  }
+  .portal-drawer-backdrop.show {
+    display: block;
+    position: fixed;
+    inset: 64px 0 0 0;
+    background: rgba(15, 23, 42, 0.35);
+    z-index: 65;
+  }
+  .portal-content {
+    padding: 18px 14px 36px;
+  }
+}
