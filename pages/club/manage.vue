@@ -31,6 +31,7 @@
               <label>社團分類</label>
               <select v-model="profile.category">
                 <option value="學術性">學術性</option>
+                <option value="學藝性">學藝性</option>
                 <option value="康樂性">康樂性</option>
                 <option value="服務性">服務性</option>
                 <option value="體育性">體育性</option>

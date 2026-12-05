@@ -14,26 +14,27 @@
 
     <div class="grid-2">
       <section class="card">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
           <h2 style="margin: 0; font-size: 1.2rem;">📢 最新系統公告</h2>
           <NuxtLink to="/announcements">查看全部 →</NuxtLink>
         </div>
         <div v-if="announcements.length === 0" style="color: var(--muted);">目前尚無公告</div>
-        <div v-for="item in announcements.slice(0, 5)" :key="item.id" style="padding: 10px 0; border-bottom: 1px solid var(--border);">
-          <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 4px;">
-            <span v-if="item.pinned" class="badge badge-red">置頂</span>
-            <span class="badge badge-blue">{{ item.category }}</span>
-            <span style="font-size: 0.82rem; color: var(--muted);">{{ item.date }}</span>
-          </div>
-          <NuxtLink :to="`/announcements#${item.id}`" style="font-weight: 700; color: var(--text); display: block;">
-            {{ item.title }}
-          </NuxtLink>
-          <div v-if="item.summary" style="font-size: 0.88rem; color: var(--muted); margin-top: 2px;">{{ item.summary }}</div>
-        </div>
+        <NuxtLink
+          v-for="item in announcements.slice(0, 8)"
+          :key="item.id"
+          :to="{ path: '/announcements', query: { id: item.id } }"
+          style="display: flex; align-items: center; gap: 8px; padding: 9px 4px; border-bottom: 1px solid var(--border); color: var(--text); text-decoration: none;"
+        >
+          <span v-if="item.pinned" class="badge badge-red" style="flex-shrink: 0;">置頂</span>
+          <span style="font-family: monospace; font-size: 0.85rem; color: var(--muted); flex-shrink: 0;">{{ item.date }}</span>
+          <span style="font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            【{{ item.category }}】{{ item.title }}
+          </span>
+        </NuxtLink>
       </section>
 
       <section class="card">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
           <h2 style="margin: 0; font-size: 1.2rem;">🎉 近期社團活動</h2>
           <NuxtLink to="/clubs">查看全部 →</NuxtLink>
         </div>
@@ -60,7 +61,9 @@ onMounted(async () => {
   const [ann, site] = await Promise.all([fetchAnnouncements(), fetchSiteData()])
   announcements.value = (ann.items || []).sort((a: any, b: any) => {
     if (Number(b.pinned) !== Number(a.pinned)) return Number(b.pinned) - Number(a.pinned)
-    return (b.order || 0) - (a.order || 0)
+    const dateCmp = String(b.date || '').localeCompare(String(a.date || ''))
+    if (dateCmp !== 0) return dateCmp
+    return String(b.createdTime || '').localeCompare(String(a.createdTime || ''))
   })
   events.value = site.events || []
 })

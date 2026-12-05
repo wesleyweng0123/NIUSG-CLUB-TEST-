@@ -1,72 +1,108 @@
 <template>
   <div>
-    <h1>📢 系統公告與補助核銷說明</h1>
-    <div style="display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap;">
-      <button
-        v-for="cat in categories"
-        :key="cat"
-        class="btn btn-sm"
-        :class="selectedCategory === cat ? '' : 'btn-outline'"
-        @click="selectedCategory = cat"
+    <!-- 單篇公告詳情頁（仿圖四） -->
+    <template v-if="activeItem">
+      <div
+        style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: #f1f5f9; padding: 10px 16px; border-radius: 8px; margin-bottom: 18px; font-size: 0.9rem;"
       >
-        {{ cat }}
-      </button>
-    </div>
-
-    <div v-if="filtered.length === 0" class="card">目前此分類尚無公告。</div>
-
-    <article v-for="item in filtered" :id="item.id" :key="item.id" class="card">
-      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap;">
-        <span v-if="item.pinned" class="badge badge-red">置頂</span>
-        <span class="badge badge-blue">{{ item.category }}</span>
-        <span style="font-size: 0.85rem; color: var(--muted);">{{ item.date }}</span>
+        <div style="color: var(--muted);">
+          <NuxtLink to="/">首頁</NuxtLink>
+          <span style="margin: 0 6px;">/</span>
+          <NuxtLink to="/announcements">公告與核銷</NuxtLink>
+          <span style="margin: 0 6px;">/</span>
+          <span>{{ activeItem.category }}</span>
+        </div>
+        <NuxtLink to="/announcements" class="btn btn-outline btn-sm">← 返回公告列表</NuxtLink>
       </div>
-      <h2 style="margin: 0 0 10px; font-size: 1.25rem;">{{ item.title }}</h2>
 
-      <div v-if="Array.isArray(item.blocks) && item.blocks.length > 0" style="display: flex; flex-direction: column; gap: 8px;">
-        <template v-for="b in item.blocks" :key="b.id">
-          <h3 v-if="b.type === 'heading_1'" style="margin: 12px 0 4px; font-size: 1.15rem;">{{ b.text }}</h3>
-          <h4 v-else-if="b.type === 'heading_2'" style="margin: 10px 0 4px; font-size: 1.05rem;">{{ b.text }}</h4>
-          <h5 v-else-if="b.type === 'heading_3'" style="margin: 8px 0 2px; font-size: 0.98rem;">{{ b.text }}</h5>
-          <div v-else-if="b.type === 'bulleted_list_item'" style="padding-left: 16px;">• {{ b.text }}</div>
-          <div v-else-if="b.type === 'numbered_list_item'" style="padding-left: 16px;">▪ {{ b.text }}</div>
-          <div v-else-if="b.type === 'callout'" class="alert alert-info" style="margin: 4px 0;">
-            {{ b.icon || '💡' }} {{ b.text }}
-          </div>
-          <blockquote
-            v-else-if="b.type === 'quote'"
-            style="margin: 4px 0; padding: 8px 14px; border-left: 3px solid var(--primary); background: #f8fafc; color: var(--muted);"
-          >
-            {{ b.text }}
-          </blockquote>
-          <hr v-else-if="b.type === 'divider'" style="border: 0; border-top: 1px solid var(--border); width: 100%;" />
-          <figure v-else-if="b.type === 'image'" style="margin: 6px 0;">
-            <img
-              :src="resolveImgSrc(b)"
-              :alt="b.caption || item.title"
-              style="max-width: 100%; border-radius: 8px; border: 1px solid var(--border);"
-            />
-            <figcaption v-if="b.caption" style="font-size: 0.85rem; color: var(--muted); margin-top: 4px;">
-              {{ b.caption }}
-            </figcaption>
-          </figure>
-          <p v-else style="margin: 0; white-space: pre-line;">{{ b.text }}</p>
-        </template>
-      </div>
-      <p v-else style="white-space: pre-line; margin: 0; color: var(--text);">
-        {{ item.content || item.summary }}
-      </p>
+      <article class="card">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+          <span v-if="activeItem.pinned" class="badge badge-red">置頂</span>
+          <span class="badge badge-blue">{{ activeItem.category }}</span>
+        </div>
+        <h1 style="margin: 0 0 12px; font-size: 1.45rem; line-height: 1.45;">
+          {{ activeItem.date }} 【{{ activeItem.category }}】 {{ activeItem.title }}
+        </h1>
+        <hr style="border: 0; border-top: 1px solid var(--border); margin: 0 0 18px;" />
 
-      <div v-if="item.externalUrl" style="margin-top: 12px;">
-        <a :href="item.externalUrl" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
-          開啟相關連結 ↗
-        </a>
+        <div v-if="Array.isArray(activeItem.blocks) && activeItem.blocks.length > 0" style="display: flex; flex-direction: column; gap: 10px;">
+          <template v-for="b in activeItem.blocks" :key="b.id">
+            <h2 v-if="b.type === 'heading_1'" style="margin: 14px 0 4px; font-size: 1.25rem;">{{ b.text }}</h2>
+            <h3 v-else-if="b.type === 'heading_2'" style="margin: 12px 0 4px; font-size: 1.12rem;">{{ b.text }}</h3>
+            <h4 v-else-if="b.type === 'heading_3'" style="margin: 8px 0 2px; font-size: 1rem;">{{ b.text }}</h4>
+            <div v-else-if="b.type === 'bulleted_list_item'" style="padding-left: 18px;">• {{ b.text }}</div>
+            <div v-else-if="b.type === 'numbered_list_item'" style="padding-left: 18px;">▪ {{ b.text }}</div>
+            <div v-else-if="b.type === 'callout'" class="alert alert-info" style="margin: 4px 0;">
+              {{ b.icon || '💡' }} {{ b.text }}
+            </div>
+            <blockquote
+              v-else-if="b.type === 'quote'"
+              style="margin: 4px 0; padding: 8px 14px; border-left: 3px solid var(--primary); background: #f8fafc; color: var(--muted);"
+            >
+              {{ b.text }}
+            </blockquote>
+            <hr v-else-if="b.type === 'divider'" style="border: 0; border-top: 1px solid var(--border); width: 100%;" />
+            <figure v-else-if="b.type === 'image'" style="margin: 6px 0;">
+              <img
+                :src="resolveImgSrc(b)"
+                :alt="b.caption || activeItem.title"
+                style="max-width: 100%; border-radius: 8px; border: 1px solid var(--border);"
+              />
+              <figcaption v-if="b.caption" style="font-size: 0.85rem; color: var(--muted); margin-top: 4px;">
+                {{ b.caption }}
+              </figcaption>
+            </figure>
+            <p v-else style="margin: 0; white-space: pre-line;">{{ b.text }}</p>
+          </template>
+        </div>
+        <p v-else style="white-space: pre-line; margin: 0; color: var(--text);">
+          {{ activeItem.content || activeItem.summary || '（無內文）' }}
+        </p>
+
+        <div v-if="activeItem.externalUrl" style="margin-top: 18px;">
+          <a :href="activeItem.externalUrl" target="_blank" rel="noopener" class="btn btn-sm">
+            開啟相關連結 ↗
+          </a>
+        </div>
+      </article>
+    </template>
+
+    <!-- 公告條列清單（仿圖三） -->
+    <template v-else>
+      <h1>📢 系統公告與補助核銷說明</h1>
+      <div style="display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap;">
+        <button
+          v-for="cat in categories"
+          :key="cat"
+          class="btn btn-sm"
+          :class="selectedCategory === cat ? '' : 'btn-outline'"
+          @click="selectedCategory = cat"
+        >
+          {{ cat }}
+        </button>
       </div>
-    </article>
+
+      <div class="card" style="padding: 8px 20px;">
+        <div v-if="filtered.length === 0" style="padding: 18px 0; color: var(--muted);">
+          目前此分類尚無公告。
+        </div>
+        <NuxtLink
+          v-for="item in filtered"
+          :key="item.id"
+          :to="{ path: '/announcements', query: { id: item.id } }"
+          class="ann-row"
+        >
+          <span v-if="item.pinned" class="badge badge-red" style="flex-shrink: 0;">置頂</span>
+          <span class="ann-date">{{ item.date }}</span>
+          <span class="ann-title">【{{ item.category }}】{{ item.title }}</span>
+        </NuxtLink>
+      </div>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
+const route = useRoute()
 const config = useRuntimeConfig()
 const base = (config.app.baseURL || '/').replace(/\/$/, '')
 const { fetchAnnouncements } = useStaticData()
@@ -80,14 +116,25 @@ const categories = computed(() => {
   return Array.from(set)
 })
 
-const filtered = computed(() => {
-  const list = selectedCategory.value === '全部'
-    ? items.value
-    : items.value.filter((i) => (i.category || '一般公告') === selectedCategory.value)
-  return [...list].sort((a, b) => {
+const sortedItems = computed(() => {
+  return [...items.value].sort((a, b) => {
     if (Number(b.pinned) !== Number(a.pinned)) return Number(b.pinned) - Number(a.pinned)
-    return (b.order || 0) - (a.order || 0)
+    const dateCmp = String(b.date || '').localeCompare(String(a.date || ''))
+    if (dateCmp !== 0) return dateCmp
+    return String(b.createdTime || '').localeCompare(String(a.createdTime || ''))
   })
+})
+
+const filtered = computed(() => {
+  return selectedCategory.value === '全部'
+    ? sortedItems.value
+    : sortedItems.value.filter((i) => (i.category || '一般公告') === selectedCategory.value)
+})
+
+const activeItem = computed(() => {
+  const qId = String(route.query.id || '')
+  if (!qId) return null
+  return items.value.find((i) => i.id === qId) || null
 })
 
 function resolveImgSrc(block: any) {
@@ -101,3 +148,34 @@ onMounted(async () => {
   items.value = data.items || []
 })
 </script>
+
+<style scoped>
+.ann-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 6px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+  transition: background 0.12s;
+}
+.ann-row:last-child {
+  border-bottom: none;
+}
+.ann-row:hover {
+  background: #f8fafc;
+  color: var(--primary);
+  text-decoration: none;
+}
+.ann-date {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.ann-title {
+  font-weight: 500;
+  line-height: 1.5;
+}
+</style>

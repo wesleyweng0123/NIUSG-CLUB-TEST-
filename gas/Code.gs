@@ -235,6 +235,7 @@ function doGet(e) {
         generatedAt: new Date().toISOString(),
         bulletinFolderId: getProp_('DRIVE_BULLETIN_FOLDER_ID'),
         consultationNotice: getSetting_('consultation_notice', ''),
+        bookedConsultSlots: getPublicBookedConsultSlots_(),
         whitelist: getPublicWhitelist_(),
         clubs: getPublicClubs_(),
         events: getPublicEvents_()
@@ -262,6 +263,7 @@ function doPost(e) {
         ok: true,
         bulletinFolderId: getProp_('DRIVE_BULLETIN_FOLDER_ID'),
         consultationNotice: getSetting_('consultation_notice', ''),
+        bookedConsultSlots: getPublicBookedConsultSlots_(),
         whitelist: getPublicWhitelist_()
       });
     }
@@ -379,6 +381,15 @@ function doPost(e) {
       case 'adminGetSystemUsage':
         requireAdmin();
         return jsonOut_(adminGetSystemUsage_());
+      case 'adminAddAdmin':
+        requireAdmin();
+        return jsonOut_(adminAddAdmin_(payload));
+      case 'adminRemoveAdmin':
+        requireAdmin();
+        return jsonOut_(adminRemoveAdmin_(payload, user.email));
+      case 'adminCleanupSheets':
+        requireAdmin();
+        return jsonOut_(adminCleanupSheets_(payload));
 
       default:
         return jsonOut_({ ok: false, error: 'Unknown action: ' + action });
@@ -507,8 +518,8 @@ function adminReviewAccountRequest_(payload) {
     }
     const now = new Date().toISOString();
 
-    reqSheet.getRange(idx + 2, 7).setValue(decision);
-    reqSheet.getRange(idx + 2, 8).setValue(now);
+    reqSheet.getRange(req._rowIndex, 7).setValue(decision);
+    reqSheet.getRange(req._rowIndex, 8).setValue(now);
 
     if (decision === 'approved') {
       const wlSheet = ss.getSheetByName(SHEETS.WHITELIST);
@@ -518,12 +529,13 @@ function adminReviewAccountRequest_(payload) {
       for (let i = 0; i < wlRows.length; i++) {
         if (String(wlRows[i].club_name).trim() === String(req.club_name).trim()) {
           clubId = wlRows[i].club_id;
-          wlSheet.getRange(i + 2, 5).setValue('inactive');
-          wlSheet.getRange(i + 2, 6).setValue(now);
+          wlSheet.getRange(wlRows[i]._rowIndex, 5).setValue('inactive');
+          wlSheet.getRange(wlRows[i]._rowIndex, 6).setValue(now);
         }
       }
       if (!clubId) {
-        clubId = 'CLUB-' + String(wlRows.length + 1).padStart(3, '0');
+        const cpRowsAll = readSheetObjects_(SHEETS.CLUBS_PROFILE);
+        clubId = nextPrefixedId_(wlRows.concat(cpRowsAll), 'club_id', 'CLUB-');
       }
       wlSheet.appendRow([clubId, req.club_name, req.email, maskEmail_(req.email), 'active', now]);
 
@@ -650,11 +662,11 @@ function adminUpdateSubsidyStatus_(payload) {
     const row = rows[idx];
     const now = new Date().toISOString();
 
-    if (payload.apply_status) sheet.getRange(idx + 2, 11).setValue(payload.apply_status);
-    if (payload.reimburse_status) sheet.getRange(idx + 2, 12).setValue(payload.reimburse_status);
-    if (payload.is_closed) sheet.getRange(idx + 2, 13).setValue(payload.is_closed);
-    if (payload.admin_note !== undefined) sheet.getRange(idx + 2, 14).setValue(payload.admin_note);
-    sheet.getRange(idx + 2, 16).setValue(now);
+    if (payload.apply_status) sheet.getRange(row._rowIndex, 11).setValue(payload.apply_status);
+    if (payload.reimburse_status) sheet.getRange(row._rowIndex, 12).setValue(payload.reimburse_status);
+    if (payload.is_closed) sheet.getRange(row._rowIndex, 13).setValue(payload.is_closed);
+    if (payload.admin_note !== undefined) sheet.getRange(row._rowIndex, 14).setValue(payload.admin_note);
+    sheet.getRange(row._rowIndex, 16).setValue(now);
 
     const clubEmail = findClubEmail_(row.club_id);
     if (clubEmail) {
@@ -799,9 +811,9 @@ function adminReviewLoan_(payload) {
     }
     const now = new Date().toISOString();
 
-    sheet.getRange(idx + 2, 10).setValue(payload.status); // approved | rejected | returned
-    if (payload.admin_note !== undefined) sheet.getRange(idx + 2, 11).setValue(payload.admin_note);
-    sheet.getRange(idx + 2, 13).setValue(now);
+    sheet.getRange(row._rowIndex, 10).setValue(payload.status); // approved | rejected | returned
+    if (payload.admin_note !== undefined) sheet.getRange(row._rowIndex, 11).setValue(payload.admin_note);
+    sheet.getRange(row._rowIndex, 13).setValue(now);
 
     const clubEmail = findClubEmail_(row.club_id);
     if (clubEmail) {
@@ -826,11 +838,11 @@ function adminSaveEquipment_(payload) {
     const rows = readSheetObjects_(SHEETS.EQUIPMENT_INVENTORY);
     const idx = rows.findIndex(function (r) { return r.equip_id === payload.equip_id; });
     if (idx !== -1) {
-      sheet.getRange(idx + 2, 2).setValue(payload.name);
-      sheet.getRange(idx + 2, 3).setValue(Number(payload.total_qty || 0));
-      sheet.getRange(idx + 2, 4).setValue(payload.note || '');
+      sheet.getRange(rows[idx]._rowIndex, 2).setValue(payload.name);
+      sheet.getRange(rows[idx]._rowIndex, 3).setValue(Number(payload.total_qty || 0));
+      sheet.getRange(rows[idx]._rowIndex, 4).setValue(payload.note || '');
     } else {
-      const id = payload.equip_id || ('EQ-' + String(rows.length + 1).padStart(3, '0'));
+      const id = payload.equip_id || nextPrefixedId_(rows, 'equip_id', 'EQ-');
       sheet.appendRow([id, payload.name, Number(payload.total_qty || 0), payload.note || '']);
     }
     return { ok: true };
@@ -954,7 +966,7 @@ function updateMyClubProfile_(payload, club) {
       now
     ];
     if (idx !== -1) {
-      sheet.getRange(idx + 2, 1, 1, rowData.length).setValues([rowData]);
+      sheet.getRange(rows[idx]._rowIndex, 1, 1, rowData.length).setValues([rowData]);
     } else {
       sheet.appendRow(rowData);
     }
@@ -992,7 +1004,7 @@ function saveMyClubEvent_(payload, club) {
       idx !== -1 ? rows[idx].created_at : now
     ];
     if (idx !== -1) {
-      sheet.getRange(idx + 2, 1, 1, rowData.length).setValues([rowData]);
+      sheet.getRange(rows[idx]._rowIndex, 1, 1, rowData.length).setValues([rowData]);
     } else {
       sheet.appendRow(rowData);
     }
@@ -1013,7 +1025,7 @@ function deleteMyClubEvent_(eventId, club) {
     if (rows[idx].image_drive_id) {
       try { DriveApp.getFileById(rows[idx].image_drive_id).setTrashed(true); } catch (e) {}
     }
-    sheet.deleteRow(idx + 2);
+    sheet.deleteRow(rows[idx]._rowIndex);
     return { ok: true };
   } finally {
     lock.releaseLock();
@@ -1137,7 +1149,8 @@ function submitConsultation_(payload, club, type, verifiedEmail) {
       }
     }
 
-    const queueNo = rows.length + 1;
+    const maxQ = rows.reduce(function (m, r) { return Math.max(m, Number(r.queue_no || 0)); }, 0);
+    const queueNo = maxQ + 1;
     const consultId = 'CON-' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd-HHmmss');
     const now = new Date().toISOString();
 
@@ -1197,10 +1210,10 @@ function adminConfirmConsultation_(payload) {
       }
     }
 
-    sheet.getRange(idx + 2, 13).setValue(confirmedSlot);
-    sheet.getRange(idx + 2, 14).setValue(calEventId);
-    sheet.getRange(idx + 2, 15).setValue(status);
-    if (payload.admin_note !== undefined) sheet.getRange(idx + 2, 16).setValue(payload.admin_note);
+    sheet.getRange(row._rowIndex, 13).setValue(confirmedSlot);
+    sheet.getRange(row._rowIndex, 14).setValue(calEventId);
+    sheet.getRange(row._rowIndex, 15).setValue(status);
+    if (payload.admin_note !== undefined) sheet.getRange(row._rowIndex, 16).setValue(payload.admin_note);
 
     enqueueOrSendEmail_(
       row.email,
@@ -1257,6 +1270,51 @@ function parseSlotToDates_(slotStr) {
 }
 
 // ==================== 社務部管理後台總覽與管理員操作 ====================
+function getPublicBookedConsultSlots_() {
+  const map = {};
+  const addSlot = function (date, time, label) {
+    if (!date || !time) return;
+    const key = date + '_' + time;
+    if (!map[key]) {
+      map[key] = { date: date, time: time, label: label || '已預約' };
+    }
+  };
+
+  // 1. 讀取已確認預約紀錄（嚴格去識別化，僅輸出日期與時段）
+  const rows = readSheetObjects_(SHEETS.CONSULTATIONS);
+  rows.forEach(function (r) {
+    if (String(r.status || '') !== '已確認' || !r.confirmed_slot) return;
+    const m = String(r.confirmed_slot).match(/(\d{4}-\d{2}-\d{2}).*?(\d{2}:\d{2}\s*[~-]\s*\d{2}:\d{2})/);
+    if (m) {
+      addSlot(m[1], m[2].replace(/\s+/g, ''), '已預約');
+    }
+  });
+
+  // 2. 併入共用 Google Calendar 前後 60 天內的活動（例如管理員手動排休或額外行程）
+  try {
+    const calId = getProp_('CALENDAR_ID');
+    if (calId) {
+      const cal = CalendarApp.getCalendarById(calId);
+      if (cal) {
+        const now = Date.now();
+        const start = new Date(now - 7 * 24 * 60 * 60 * 1000);
+        const end = new Date(now + 60 * 24 * 60 * 60 * 1000);
+        const events = cal.getEvents(start, end);
+        events.forEach(function (ev) {
+          const st = ev.getStartTime();
+          const et = ev.getEndTime();
+          const dStr = Utilities.formatDate(st, 'Asia/Taipei', 'yyyy-MM-dd');
+          const sTime = Utilities.formatDate(st, 'Asia/Taipei', 'HH:mm');
+          const eTime = Utilities.formatDate(et, 'Asia/Taipei', 'HH:mm');
+          addSlot(dStr, sTime + '~' + eTime, '已滿');
+        });
+      }
+    }
+  } catch (e) {}
+
+  return Object.keys(map).map(function (k) { return map[k]; });
+}
+
 function adminGetDashboard_() {
   const todayStr = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
   const loans = readSheetObjects_(SHEETS.EQUIPMENT_LOANS).map(function (l) {
@@ -1271,57 +1329,129 @@ function adminGetDashboard_() {
     loans: loans.reverse(),
     consultations: readSheetObjects_(SHEETS.CONSULTATIONS),
     whitelist: readSheetObjects_(SHEETS.WHITELIST),
+    admins: readSheetObjects_(SHEETS.ADMIN_WHITELIST),
     clubs: getPublicClubs_(),
     clubEvents: getPublicEvents_(),
     consultationNotice: getSetting_('consultation_notice', ''),
     bulletinFolderId: getProp_('DRIVE_BULLETIN_FOLDER_ID'),
+    calendarId: getProp_('CALENDAR_ID'),
     pendingDeploy: getProp_('PENDING_DEPLOY', 'false') === 'true'
   };
 }
 
+function adminAddAdmin_(payload) {
+  const email = String(payload.email || '').trim().toLowerCase();
+  const name = String(payload.name || '').trim();
+  const role = String(payload.role || 'admin').trim();
+  if (!email || email.indexOf('@') === -1 || !name) {
+    throw new Error('請填寫正確的管理員 Google Email 與姓名／職稱。');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEETS.ADMIN_WHITELIST);
+    const rows = readSheetObjects_(SHEETS.ADMIN_WHITELIST);
+    if (rows.some(function (r) { return String(r.email || '').trim().toLowerCase() === email; })) {
+      throw new Error('此 Email 已存在於管理員名單中。');
+    }
+    sheet.appendRow([email, name, role]);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminRemoveAdmin_(payload, currentUserEmail) {
+  const targetEmail = String(payload.email || '').trim().toLowerCase();
+  if (!targetEmail) throw new Error('缺少管理員 Email');
+  if (targetEmail === String(currentUserEmail || '').trim().toLowerCase()) {
+    throw new Error('不可移除您目前登入中的管理員帳號，以免鎖死後台權限。');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getSpreadsheet_().getSheetByName(SHEETS.ADMIN_WHITELIST);
+    const rows = readSheetObjects_(SHEETS.ADMIN_WHITELIST);
+    if (rows.length <= 1) {
+      throw new Error('系統至少須保留 1 位管理員，無法全部移除。');
+    }
+    const target = rows.find(function (r) { return String(r.email || '').trim().toLowerCase() === targetEmail; });
+    if (!target) throw new Error('找不到該管理員：' + targetEmail);
+    sheet.deleteRow(target._rowIndex);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function adminUpdateClub_(payload) {
-  const clubId = String(payload.club_id || '').trim();
-  if (!clubId) throw new Error('缺少社團編號 (club_id)');
+  const clubName = String(payload.club_name || '').trim();
+  let clubId = String(payload.club_id || '').trim();
+  if (!clubName) throw new Error('社團名稱不可為空。');
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const ss = getSpreadsheet_();
     const now = new Date().toISOString();
-
-    // 更新 Clubs_Profile
     const cpSheet = ss.getSheetByName(SHEETS.CLUBS_PROFILE);
     const cpRows = readSheetObjects_(SHEETS.CLUBS_PROFILE);
-    const cpIdx = cpRows.findIndex(function (r) { return r.club_id === clubId; });
-    const clubName = payload.club_name !== undefined ? String(payload.club_name).trim() : (cpIdx !== -1 ? cpRows[cpIdx].club_name : '');
+    const wlSheet = ss.getSheetByName(SHEETS.WHITELIST);
+    const wlRows = readSheetObjects_(SHEETS.WHITELIST);
 
+    if (!clubId) {
+      // 新增社團
+      clubId = nextPrefixedId_(cpRows.concat(wlRows), 'club_id', 'CLUB-');
+      cpSheet.appendRow([clubId, clubName, String(payload.category || '未分類'), String(payload.intro || ''), '', '{}', now]);
+      const newEmail = String(payload.email || '').trim().toLowerCase();
+      if (newEmail) {
+        const wlStatus = payload.whitelist_status === 'inactive' ? 'inactive' : 'active';
+        wlSheet.appendRow([clubId, clubName, newEmail, maskEmail_(newEmail), wlStatus, now]);
+      }
+      setProp_('PENDING_DEPLOY', 'true');
+      return { ok: true, club_id: clubId };
+    }
+
+    // 編輯既有社團 Clubs_Profile
+    const cpIdx = cpRows.findIndex(function (r) { return r.club_id === clubId; });
     if (cpIdx !== -1) {
-      if (payload.club_name !== undefined) cpSheet.getRange(cpIdx + 2, 2).setValue(clubName);
-      if (payload.category !== undefined) cpSheet.getRange(cpIdx + 2, 3).setValue(String(payload.category || ''));
-      if (payload.intro !== undefined) cpSheet.getRange(cpIdx + 2, 4).setValue(String(payload.intro || ''));
-      cpSheet.getRange(cpIdx + 2, 7).setValue(now);
-    } else if (clubName) {
+      const targetRow = cpRows[cpIdx]._rowIndex;
+      cpSheet.getRange(targetRow, 2).setValue(clubName);
+      if (payload.category !== undefined) cpSheet.getRange(targetRow, 3).setValue(String(payload.category || ''));
+      if (payload.intro !== undefined) cpSheet.getRange(targetRow, 4).setValue(String(payload.intro || ''));
+      cpSheet.getRange(targetRow, 7).setValue(now);
+    } else {
       cpSheet.appendRow([clubId, clubName, String(payload.category || '未分類'), String(payload.intro || ''), '', '{}', now]);
     }
 
-    // 選擇性更新 Whitelist 狀態或社團名稱
-    if (payload.whitelist_status !== undefined || payload.club_name !== undefined) {
-      const wlSheet = ss.getSheetByName(SHEETS.WHITELIST);
-      const wlRows = readSheetObjects_(SHEETS.WHITELIST);
-      for (let i = wlRows.length - 1; i >= 0; i--) {
-        if (wlRows[i].club_id === clubId) {
-          if (payload.club_name !== undefined) wlSheet.getRange(i + 2, 2).setValue(clubName);
-          if (payload.whitelist_status !== undefined) {
-            wlSheet.getRange(i + 2, 5).setValue(String(payload.whitelist_status));
-          }
-          wlSheet.getRange(i + 2, 6).setValue(now);
-          break;
-        }
+    // 更新或新增 Whitelist 綁定信箱／狀態
+    const newEmail = payload.email !== undefined ? String(payload.email || '').trim().toLowerCase() : '';
+    let matchedWl = null;
+    for (let i = wlRows.length - 1; i >= 0; i--) {
+      if (wlRows[i].club_id === clubId) {
+        matchedWl = wlRows[i];
+        break;
       }
+    }
+    if (matchedWl) {
+      wlSheet.getRange(matchedWl._rowIndex, 2).setValue(clubName);
+      if (newEmail) {
+        wlSheet.getRange(matchedWl._rowIndex, 3).setValue(newEmail);
+        wlSheet.getRange(matchedWl._rowIndex, 4).setValue(maskEmail_(newEmail));
+      }
+      if (payload.whitelist_status !== undefined) {
+        wlSheet.getRange(matchedWl._rowIndex, 5).setValue(String(payload.whitelist_status));
+      }
+      wlSheet.getRange(matchedWl._rowIndex, 6).setValue(now);
+    } else if (newEmail) {
+      const wlStatus = payload.whitelist_status === 'inactive' ? 'inactive' : 'active';
+      wlSheet.appendRow([clubId, clubName, newEmail, maskEmail_(newEmail), wlStatus, now]);
     }
 
     setProp_('PENDING_DEPLOY', 'true');
-    return { ok: true };
+    return { ok: true, club_id: clubId };
   } finally {
     lock.releaseLock();
   }
@@ -1339,10 +1469,11 @@ function adminUpdateClubEvent_(payload) {
     const idx = rows.findIndex(function (r) { return r.event_id === eventId; });
     if (idx === -1) throw new Error('找不到活動：' + eventId);
 
-    if (payload.title !== undefined) sheet.getRange(idx + 2, 4).setValue(String(payload.title).trim());
-    if (payload.event_date !== undefined) sheet.getRange(idx + 2, 5).setValue(String(payload.event_date).trim());
-    if (payload.location !== undefined) sheet.getRange(idx + 2, 6).setValue(String(payload.location).trim());
-    if (payload.desc !== undefined) sheet.getRange(idx + 2, 7).setValue(String(payload.desc).trim());
+    const rIdx = rows[idx]._rowIndex;
+    if (payload.title !== undefined) sheet.getRange(rIdx, 4).setValue(String(payload.title).trim());
+    if (payload.event_date !== undefined) sheet.getRange(rIdx, 5).setValue(String(payload.event_date).trim());
+    if (payload.location !== undefined) sheet.getRange(rIdx, 6).setValue(String(payload.location).trim());
+    if (payload.desc !== undefined) sheet.getRange(rIdx, 7).setValue(String(payload.desc).trim());
 
     setProp_('PENDING_DEPLOY', 'true');
     return { ok: true };
@@ -1366,7 +1497,7 @@ function adminDeleteClubEvent_(payload) {
     if (rows[idx].image_drive_id) {
       try { DriveApp.getFileById(rows[idx].image_drive_id).setTrashed(true); } catch (e) {}
     }
-    sheet.deleteRow(idx + 2);
+    sheet.deleteRow(rows[idx]._rowIndex);
     setProp_('PENDING_DEPLOY', 'true');
     return { ok: true };
   } finally {
@@ -1412,8 +1543,8 @@ function setSetting_(key, value) {
     const idx = rows.findIndex(function (r) { return r.setting_key === key; });
     const now = new Date().toISOString();
     if (idx !== -1) {
-      sheet.getRange(idx + 2, 2).setValue(String(value));
-      sheet.getRange(idx + 2, 3).setValue(now);
+      sheet.getRange(rows[idx]._rowIndex, 2).setValue(String(value));
+      sheet.getRange(rows[idx]._rowIndex, 3).setValue(now);
     } else {
       sheet.appendRow([key, String(value), now]);
     }
@@ -1635,7 +1766,7 @@ function dailyMaintenance() {
       if (evRows[i].image_drive_id) {
         try { DriveApp.getFileById(evRows[i].image_drive_id).setTrashed(true); } catch (e) {}
       }
-      evSheet.deleteRow(i + 2);
+      evSheet.deleteRow(evRows[i]._rowIndex);
       deletedAny = true;
     }
   }
@@ -1647,6 +1778,109 @@ function dailyMaintenance() {
   checkNegativeInventoryAlerts_();
 }
 
+function adminCleanupSheets_(payload) {
+  const retentionDays = payload.retentionDays !== undefined ? Number(payload.retentionDays) : 180;
+  const targets = payload.targets || {};
+  const cutoffMs = retentionDays > 0 ? (Date.now() - retentionDays * 24 * 60 * 60 * 1000) : Date.now() + 86400000;
+
+  const isBeforeCutoff = function (isoStr) {
+    if (retentionDays <= 0) return true;
+    const ms = new Date(isoStr).getTime();
+    return !isNaN(ms) && ms < cutoffMs;
+  };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = getSpreadsheet_();
+    let deletedCount = 0;
+    let compactedCells = 0;
+
+    const deleteMatchedRows = function (sheetName, predicate) {
+      const sheet = ss.getSheetByName(sheetName);
+      if (!sheet) return;
+      const rows = readSheetObjects_(sheetName);
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (predicate(rows[i])) {
+          sheet.deleteRow(rows[i]._rowIndex);
+          deletedCount++;
+        }
+      }
+    };
+
+    if (targets.cleanEmailQueue) {
+      deleteMatchedRows(SHEETS.EMAIL_QUEUE, function (r) {
+        return String(r.status || '') === 'sent' && isBeforeCutoff(r.created_at || r.sent_at);
+      });
+    }
+    if (targets.cleanClosedLoans) {
+      deleteMatchedRows(SHEETS.EQUIPMENT_LOANS, function (r) {
+        const st = String(r.status || '');
+        return (st === 'returned' || st === 'rejected') && isBeforeCutoff(r.updated_at || r.created_at);
+      });
+    }
+    if (targets.cleanClosedSubsidies) {
+      deleteMatchedRows(SHEETS.SUBSIDY_APPS, function (r) {
+        const closed = String(r.is_closed || '') === '已結案' || String(r.apply_status || '') === '駁回';
+        if (closed && isBeforeCutoff(r.updated_at || r.created_at)) {
+          if (r.pdf_file_id) {
+            try { DriveApp.getFileById(r.pdf_file_id).setTrashed(true); } catch (e) {}
+          }
+          return true;
+        }
+        return false;
+      });
+    }
+    if (targets.cleanPastConsultations) {
+      deleteMatchedRows(SHEETS.CONSULTATIONS, function (r) {
+        return String(r.status || '') !== '待確認' && isBeforeCutoff(r.created_at);
+      });
+    }
+    if (targets.cleanAccountHistory) {
+      deleteMatchedRows(SHEETS.WHITELIST, function (r) {
+        return String(r.status || '').toLowerCase() === 'inactive';
+      });
+      deleteMatchedRows(SHEETS.ACCOUNT_REQUESTS, function (r) {
+        return String(r.status || '').toLowerCase() !== 'pending' && isBeforeCutoff(r.reviewed_at || r.created_at);
+      });
+    }
+
+    if (targets.compactBlankRows !== false) {
+      const allSheets = ss.getSheets();
+      allSheets.forEach(function (sheet) {
+        const lastRow = sheet.getLastRow();
+        const lastCol = Math.max(1, sheet.getLastColumn());
+        if (lastRow > 1) {
+          const vals = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+          for (let r = vals.length - 1; r >= 1; r--) {
+            const isBlank = vals[r].every(function (v) { return v === '' || v === null || v === undefined; });
+            if (isBlank) {
+              sheet.deleteRow(r + 1);
+              compactedCells += sheet.getMaxColumns();
+            }
+          }
+        }
+        const effectiveLast = Math.max(1, sheet.getLastRow());
+        const maxRows = sheet.getMaxRows();
+        if (maxRows - effectiveLast > 10) {
+          const toRemove = maxRows - effectiveLast - 10;
+          sheet.deleteRows(effectiveLast + 11, toRemove);
+          compactedCells += toRemove * sheet.getMaxColumns();
+        }
+      });
+    }
+
+    return {
+      ok: true,
+      deletedCount: deletedCount,
+      compactedCells: compactedCells,
+      message: '清理完成：共刪除 ' + deletedCount + ' 筆歷史資料列，並釋放 ' + compactedCells.toLocaleString() + ' 個空白儲存格！'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 // ==================== 工具函式 ====================
 function readSheetObjects_(sheetName) {
   const sheet = getSpreadsheet_().getSheetByName(sheetName);
@@ -1655,14 +1889,32 @@ function readSheetObjects_(sheetName) {
   const headers = values[0];
   const out = [];
   for (let r = 1; r < values.length; r++) {
+    const isBlankRow = values[r].every(function (v) {
+      return v === '' || v === null || v === undefined;
+    });
+    if (isBlankRow) continue;
+
     const obj = {};
     for (let c = 0; c < headers.length; c++) {
       const val = values[r][c];
       obj[headers[c]] = (val instanceof Date) ? val.toISOString() : val;
     }
+    Object.defineProperty(obj, '_rowIndex', { value: r + 1, enumerable: false, writable: true });
     out.push(obj);
   }
   return out;
+}
+
+function nextPrefixedId_(rows, field, prefix) {
+  let maxNum = 0;
+  rows.forEach(function (r) {
+    const m = String(r[field] || '').match(/(\d+)$/);
+    if (m) {
+      const n = Number(m[1]);
+      if (n > maxNum) maxNum = n;
+    }
+  });
+  return prefix + String(maxNum + 1).padStart(3, '0');
 }
 
 function findClubEmail_(clubId) {

@@ -255,9 +255,9 @@ async function syncNotionAnnouncements() {
       const title = richTextToPlain(titleProp?.title) || '未命名公告'
       const category = props['分類']?.select?.name || '一般公告'
       const pinned = Boolean(props['置頂']?.checkbox)
-      const order = typeof props['排序權重']?.number === 'number' ? props['排序權重'].number : 0
       const externalUrl = props['外部連結']?.url || ''
       const date = props['發布日期']?.date?.start || page.created_time.slice(0, 10)
+      const createdTime = page.created_time || ''
       const explicitSummary = richTextToPlain(props['摘要']?.rich_text).trim()
 
       const blocks = await fetchPageBlocks(page.id)
@@ -272,8 +272,8 @@ async function syncNotionAnnouncements() {
         title,
         category,
         pinned,
-        order,
         date,
+        createdTime,
         summary,
         content: plainContent || explicitSummary,
         blocks,
@@ -283,8 +283,9 @@ async function syncNotionAnnouncements() {
 
     items.sort((a, b) => {
       if (Number(b.pinned) !== Number(a.pinned)) return Number(b.pinned) - Number(a.pinned)
-      if ((b.order || 0) !== (a.order || 0)) return (b.order || 0) - (a.order || 0)
-      return String(b.date).localeCompare(String(a.date))
+      const dateCmp = String(b.date).localeCompare(String(a.date))
+      if (dateCmp !== 0) return dateCmp
+      return String(b.createdTime || '').localeCompare(String(a.createdTime || ''))
     })
 
     fs.writeFileSync(

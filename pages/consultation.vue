@@ -7,6 +7,14 @@
       <div style="white-space: pre-line; font-size: 0.94rem; color: #1e293b;">{{ consultationNotice }}</div>
     </section>
 
+    <section class="card">
+      <h2 style="margin-top: 0;">🗓️ 社務部諮詢時段預約狀況</h2>
+      <p style="font-size: 0.88rem; color: var(--muted); margin-top: 0;">
+        日曆中標示為「已預約／已滿」的時段代表已有預約或社務部另有行程，請挑選其他開放空檔填寫下方志願。
+      </p>
+      <ConsultationCalendar :slots="bookedSlots" />
+    </section>
+
     <div class="tabs">
       <button class="tab-btn" :class="{ active: mode === 'founding' }" @click="mode = 'founding'">🌱 社團創社諮詢（免登入）</button>
       <button class="tab-btn" :class="{ active: mode === 'admin' }" @click="mode = 'admin'">🏛️ 社團行政／系統諮詢（須社團登入）</button>
@@ -130,6 +138,7 @@ const { fetchSiteData } = useStaticData()
 
 const mode = ref<'founding' | 'admin'>('founding')
 const consultationNotice = ref('')
+const bookedSlots = ref<any[]>([])
 
 const weekdayNames = ['日', '一', '二', '三', '四', '五', '六']
 
@@ -261,11 +270,17 @@ onMounted(async () => {
     if (site.consultationNotice) {
       consultationNotice.value = site.consultationNotice
     }
+    if (Array.isArray(site.bookedConsultSlots)) {
+      bookedSlots.value = site.bookedConsultSlots
+    }
   } catch {}
   try {
-    const cfg = await callGas<{ ok: boolean; consultationNotice?: string }>('getPublicConfig')
+    const cfg = await callGas<{ ok: boolean; consultationNotice?: string; bookedConsultSlots?: any[] }>('getPublicConfig')
     if (cfg.consultationNotice !== undefined) {
       consultationNotice.value = cfg.consultationNotice
+    }
+    if (Array.isArray(cfg.bookedConsultSlots)) {
+      bookedSlots.value = cfg.bookedConsultSlots
     }
   } catch {}
 })

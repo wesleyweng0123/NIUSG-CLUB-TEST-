@@ -21,6 +21,7 @@
       {{ busyMessage }}
     </div>
     <div v-if="toast" class="alert alert-info">{{ toast }}</div>
+
     <div v-if="notionSyncError && notionDiag" class="alert alert-error">
       <div style="font-weight: 700; margin-bottom: 6px;">⚠️ Notion 公告同步異常：{{ notionDiag.title }}</div>
       <div style="font-size: 0.9rem; margin-bottom: 8px;">{{ notionDiag.summary }}</div>
@@ -39,60 +40,130 @@
 
     <template v-else>
       <div class="tabs">
-        <button class="tab-btn" :class="{ active: tab === 'accounts' }" @click="tab = 'accounts'">帳號申請 ({{ data.accountRequests.length }})</button>
+        <button class="tab-btn" :class="{ active: tab === 'accounts' }" @click="tab = 'accounts'">帳號申請 ({{ pendingAccountRequests.length }})</button>
         <button class="tab-btn" :class="{ active: tab === 'subsidies' }" @click="tab = 'subsidies'">補助經費 ({{ data.subsidies.length }})</button>
         <button class="tab-btn" :class="{ active: tab === 'loans' }" @click="tab = 'loans'">器材借用 ({{ data.loans.length }})</button>
         <button class="tab-btn" :class="{ active: tab === 'consults' }" @click="tab = 'consults'">諮詢預約 ({{ data.consultations.length }})</button>
         <button class="tab-btn" :class="{ active: tab === 'clubs' }" @click="tab = 'clubs'">社團與活動管理 ({{ data.clubs.length }}/{{ data.clubEvents.length }})</button>
+        <button class="tab-btn" :class="{ active: tab === 'admins' }" @click="tab = 'admins'">👮 管理員設定 ({{ data.admins.length }})</button>
         <button class="tab-btn" :class="{ active: tab === 'usage' }" @click="tab = 'usage'">📊 系統用量監控</button>
         <button class="tab-btn" :class="{ active: tab === 'guide' }" @click="tab = 'guide'">📖 Notion 與內容維護指南</button>
       </div>
 
-      <!-- 1. 帳號申請審核 -->
-      <section v-if="tab === 'accounts'" class="card table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>申請編號</th>
-              <th>社團名稱</th>
-              <th>申請綁定 Email</th>
-              <th>申請人</th>
-              <th>狀態</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="data.accountRequests.length === 0">
-              <td colspan="6" style="color: var(--muted);">尚無帳號申請紀錄</td>
-            </tr>
-            <tr v-for="r in data.accountRequests" :key="r.req_id">
-              <td>{{ r.req_id }}</td>
-              <td>{{ r.club_name }}</td>
-              <td><code>{{ r.email }}</code></td>
-              <td>{{ r.applicant }}</td>
-              <td><span class="badge badge-blue">{{ r.status }}</span></td>
-              <td style="display: flex; gap: 6px;">
-                <button
-                  v-if="r.status === 'pending'"
-                  class="btn btn-success btn-sm"
-                  :disabled="!!busyMap['acc:' + r.req_id]"
-                  @click="reviewAccount(r.req_id, 'approved')"
-                >
-                  {{ busyMap['acc:' + r.req_id] ? '處理中...' : '核准' }}
-                </button>
-                <button
-                  v-if="r.status === 'pending'"
-                  class="btn btn-danger btn-sm"
-                  :disabled="!!busyMap['acc:' + r.req_id]"
-                  @click="reviewAccount(r.req_id, 'rejected')"
-                >
-                  {{ busyMap['acc:' + r.req_id] ? '處理中...' : '駁回' }}
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+      <!-- 1. 帳號申請（拆分為待審核清單 & 申請紀錄查詢） -->
+      <div v-if="tab === 'accounts'">
+        <div style="display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap;">
+          <button
+            class="btn btn-sm"
+            :class="accountSubTab === 'pending' ? '' : 'btn-outline'"
+            @click="accountSubTab = 'pending'"
+          >
+            ⏳ 待審核清單 ({{ pendingAccountRequests.length }})
+          </button>
+          <button
+            class="btn btn-sm"
+            :class="accountSubTab === 'history' ? '' : 'btn-outline'"
+            @click="accountSubTab = 'history'"
+          >
+            🗂️ 申請紀錄查詢 ({{ historyAccountRequests.length }})
+          </button>
+        </div>
+
+        <section v-if="accountSubTab === 'pending'" class="card table-wrap">
+          <h2 style="margin-top: 0;">⏳ 待審核帳號申請</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>申請編號</th>
+                <th>社團名稱</th>
+                <th>申請綁定 Email</th>
+                <th>申請人</th>
+                <th>狀態</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="pendingAccountRequests.length === 0">
+                <td colspan="6" style="color: var(--muted);">目前沒有待審核的帳號申請</td>
+              </tr>
+              <tr v-for="r in pendingAccountRequests" :key="r.req_id">
+                <td>{{ r.req_id }}</td>
+                <td>{{ r.club_name }}</td>
+                <td><code>{{ r.email }}</code></td>
+                <td>{{ r.applicant }}</td>
+                <td><span class="badge badge-yellow">pending</span></td>
+                <td style="display: flex; gap: 6px;">
+                  <button
+                    class="btn btn-success btn-sm"
+                    :disabled="!!busyMap['acc:' + r.req_id]"
+                    @click="reviewAccount(r.req_id, 'approved')"
+                  >
+                    {{ busyMap['acc:' + r.req_id] ? '處理中...' : '核准' }}
+                  </button>
+                  <button
+                    class="btn btn-danger btn-sm"
+                    :disabled="!!busyMap['acc:' + r.req_id]"
+                    @click="reviewAccount(r.req_id, 'rejected')"
+                  >
+                    {{ busyMap['acc:' + r.req_id] ? '處理中...' : '駁回' }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section v-else class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+            <h2 style="margin: 0;">🗂️ 歷史申請紀錄查詢</h2>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <input
+                v-model="accountSearch"
+                type="text"
+                placeholder="搜尋社團、Email、申請人或單號..."
+                style="width: 240px;"
+              />
+              <select v-model="accountStatusFilter" style="width: 140px;">
+                <option value="all">全部狀態</option>
+                <option value="approved">已核准 (approved)</option>
+                <option value="rejected">已駁回 (rejected)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>申請編號</th>
+                  <th>社團名稱</th>
+                  <th>申請綁定 Email</th>
+                  <th>申請人</th>
+                  <th>審核結果</th>
+                  <th>審核時間</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="filteredAccountHistory.length === 0">
+                  <td colspan="6" style="color: var(--muted);">查無符合條件的申請紀錄</td>
+                </tr>
+                <tr v-for="r in filteredAccountHistory" :key="r.req_id">
+                  <td>{{ r.req_id }}</td>
+                  <td>{{ r.club_name }}</td>
+                  <td><code>{{ r.email }}</code></td>
+                  <td>{{ r.applicant }}</td>
+                  <td>
+                    <span class="badge" :class="r.status === 'approved' ? 'badge-green' : 'badge-red'">
+                      {{ r.status }}
+                    </span>
+                  </td>
+                  <td><small>{{ r.reviewed_at ? new Date(r.reviewed_at).toLocaleString('zh-TW') : '-' }}</small></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
 
       <!-- 2. 補助經費管理 -->
       <section v-if="tab === 'subsidies'" class="card table-wrap">
@@ -217,7 +288,7 @@
         </section>
       </div>
 
-      <!-- 4. 諮詢預約與公告管理 -->
+      <!-- 4. 諮詢預約、公告管理與預約日曆 -->
       <div v-if="tab === 'consults'">
         <section class="card">
           <h2 style="margin-top: 0;">📢 諮詢預約頁面公告管理</h2>
@@ -230,6 +301,22 @@
           <button class="btn btn-sm" @click="saveConsultationNotice" :disabled="savingNotice">
             {{ savingNotice ? '儲存中...' : '儲存諮詢頁公告' }}
           </button>
+        </section>
+
+        <section class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+            <h2 style="margin: 0;">🗓️ 諮詢預約日曆檢視（已確認行程）</h2>
+            <a
+              v-if="data.calendarId"
+              :href="`https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(data.calendarId)}`"
+              target="_blank"
+              rel="noopener"
+              class="btn btn-outline btn-sm"
+            >
+              開啟共用 Google 日曆 ↗
+            </a>
+          </div>
+          <ConsultationCalendar :slots="adminCalendarSlots" :admin-mode="true" />
         </section>
 
         <section class="card table-wrap">
@@ -285,61 +372,82 @@
         </section>
       </div>
 
-      <!-- 5. 社團與活動管理（管理員專用：管理而非新增） -->
+      <!-- 5. 社團與活動管理（仿圖六校內社團系統風格） -->
       <div v-if="tab === 'clubs'">
         <section class="card">
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-            <div>
-              <h2 style="margin: 0;">全校社團資料與白名單管理</h2>
-              <p style="margin: 4px 0 0; font-size: 0.88rem; color: var(--muted);">
-                管理員可協助修正社團簡介、分類或停用違規／交接中之社團帳號；修改後請點擊右側按鈕更新公開網站。
-              </p>
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <button class="btn btn-outline btn-sm" @click="openClubModal(null)">＋ 新增</button>
+              <select v-model="clubCategoryFilter" style="width: auto; min-width: 140px;">
+                <option value="all">☷ 分類檢視：全部</option>
+                <option v-for="cat in clubCategories" :key="cat" :value="cat">{{ cat }}</option>
+              </select>
+              <button class="btn btn-outline btn-sm" @click="resetClubFilters">🔄 清除過濾條件</button>
             </div>
-            <button class="btn btn-success btn-sm" :disabled="!!busyMap['deploy']" @click="deployClubChanges">
-              {{ busyMap['deploy'] ? '觸發中...' : '🚀 更新公開網站（社團／活動）' }}
-            </button>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <input
+                v-model="clubSearch"
+                type="text"
+                placeholder="搜尋社團名稱"
+                style="width: 220px; border-radius: 999px;"
+              />
+              <button class="btn btn-success btn-sm" :disabled="!!busyMap['deploy']" @click="deployClubChanges">
+                {{ busyMap['deploy'] ? '觸發中...' : '🚀 更新公開網站' }}
+              </button>
+            </div>
           </div>
 
-          <div class="table-wrap" style="margin-top: 14px;">
+          <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>社團編號 / 名稱</th>
-                  <th>分類</th>
-                  <th>綁定帳號（狀態）</th>
-                  <th>社團簡介</th>
-                  <th>操作</th>
+                  <th style="background: #3f3f46; color: #fff; cursor: pointer;" @click="toggleClubSort('club_name')">
+                    ⬍ 社團中文名稱
+                  </th>
+                  <th style="background: #3f3f46; color: #fff; cursor: pointer;" @click="toggleClubSort('category')">
+                    ⬍ 社團性質
+                  </th>
+                  <th style="background: #3f3f46; color: #fff; cursor: pointer;" @click="toggleClubSort('status')">
+                    ⬍ 社團狀態
+                  </th>
+                  <th style="background: #3f3f46; color: #fff; width: 110px;">操作</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-if="data.clubs.length === 0">
-                  <td colspan="5" style="color: var(--muted);">尚無已建檔社團（核准帳號申請後會自動建檔）</td>
+                <tr v-if="filteredClubs.length === 0">
+                  <td colspan="4" style="color: var(--muted);">查無符合條件的社團資料</td>
                 </tr>
-                <tr v-for="cl in data.clubs" :key="cl.club_id">
-                  <td><strong>{{ cl.club_id }}</strong><br /><input v-model="cl.club_name" type="text" /></td>
-                  <td style="width: 120px;">
-                    <select v-model="cl.category">
-                      <option value="未分類">未分類</option>
-                      <option value="學術性">學術性</option>
-                      <option value="康樂性">康樂性</option>
-                      <option value="服務性">服務性</option>
-                      <option value="體育性">體育性</option>
-                      <option value="自治性">自治性</option>
-                      <option value="綜合性">綜合性</option>
-                    </select>
+                <tr v-for="cl in filteredClubs" :key="cl.club_id">
+                  <td>
+                    <a href="javascript:void(0)" style="font-weight: 600;" @click="viewClubTarget = cl">
+                      {{ cl.club_name }}
+                    </a>
+                  </td>
+                  <td>{{ cl.category || '未分類' }}</td>
+                  <td>
+                    <span class="badge" :class="getClubStatus(cl.club_id) === 'active' ? 'badge-green' : 'badge-red'">
+                      {{ getClubStatus(cl.club_id) === 'active' ? '運作中' : '停用中' }}
+                    </span>
                   </td>
                   <td>
-                    <small>{{ getClubWhitelistInfo(cl.club_id).masked_email || '未綁定' }}</small><br />
-                    <select v-model="clubWhitelistStatus[cl.club_id]" style="margin-top: 4px;">
-                      <option value="active">active（啟用）</option>
-                      <option value="inactive">inactive（停用）</option>
-                    </select>
-                  </td>
-                  <td><textarea v-model="cl.intro" rows="2"></textarea></td>
-                  <td>
-                    <button class="btn btn-sm" :disabled="!!busyMap['club:' + cl.club_id]" @click="saveClubAdmin(cl)">
-                      {{ busyMap['club:' + cl.club_id] ? '儲存中...' : '儲存' }}
-                    </button>
+                    <div style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden;">
+                      <button
+                        type="button"
+                        title="編輯社團"
+                        style="background: #fff; border: none; border-right: 1px solid #cbd5e1; padding: 5px 10px; cursor: pointer;"
+                        @click="openClubModal(cl)"
+                      >
+                        ✏️
+                      </button>
+                      <button
+                        type="button"
+                        title="檢視詳情"
+                        style="background: #fff; border: none; padding: 5px 10px; cursor: pointer;"
+                        @click="viewClubTarget = cl"
+                      >
+                        🔍
+                      </button>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -383,9 +491,145 @@
             </tbody>
           </table>
         </section>
+
+        <!-- 新增／編輯社團彈窗 -->
+        <div v-if="clubModalOpen" class="modal-backdrop" @click.self="clubModalOpen = false">
+          <div class="modal-card">
+            <h2 style="margin-top: 0;">{{ clubForm.club_id ? `編輯社團（${clubForm.club_id}）` : '＋ 新增社團' }}</h2>
+            <form @submit.prevent="submitClubModal">
+              <div class="form-group">
+                <label>社團中文名稱 *</label>
+                <input v-model="clubForm.club_name" type="text" required placeholder="例如：鐵道暨交通研究社" />
+              </div>
+              <div class="grid-2">
+                <div class="form-group">
+                  <label>社團性質</label>
+                  <select v-model="clubForm.category">
+                    <option v-for="cat in clubCategories" :key="cat" :value="cat">{{ cat }}</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>社團狀態</label>
+                  <select v-model="clubForm.whitelist_status">
+                    <option value="active">運作中 (active)</option>
+                    <option value="inactive">停用中 (inactive)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>綁定登入 Google Email（選填，變更將同步更新白名單）</label>
+                <input v-model="clubForm.email" type="email" placeholder="例如：club@ems.niu.edu.tw" />
+              </div>
+              <div class="form-group">
+                <label>社團簡介</label>
+                <textarea v-model="clubForm.intro" rows="4"></textarea>
+              </div>
+              <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                <button type="button" class="btn btn-outline btn-sm" @click="clubModalOpen = false">取消</button>
+                <button type="submit" class="btn btn-sm" :disabled="!!busyMap['clubModal']">
+                  {{ busyMap['clubModal'] ? '儲存中...' : '儲存社團資料' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- 檢視社團詳情彈窗 -->
+        <div v-if="viewClubTarget" class="modal-backdrop" @click.self="viewClubTarget = null">
+          <div class="modal-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+              <h2 style="margin: 0;">{{ viewClubTarget.club_name }}</h2>
+              <button type="button" class="btn btn-outline btn-sm" @click="viewClubTarget = null">關閉</button>
+            </div>
+            <p><strong>社團編號：</strong><code>{{ viewClubTarget.club_id }}</code></p>
+            <p><strong>社團性質：</strong>{{ viewClubTarget.category || '未分類' }}</p>
+            <p>
+              <strong>社團狀態：</strong>
+              <span class="badge" :class="getClubStatus(viewClubTarget.club_id) === 'active' ? 'badge-green' : 'badge-red'">
+                {{ getClubStatus(viewClubTarget.club_id) === 'active' ? '運作中' : '停用中' }}
+              </span>
+            </p>
+            <p><strong>綁定信箱：</strong><code>{{ getClubWhitelistInfo(viewClubTarget.club_id).email || getClubWhitelistInfo(viewClubTarget.club_id).masked_email || '未綁定' }}</code></p>
+            <p><strong>社團簡介：</strong></p>
+            <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 10px; white-space: pre-line; margin-bottom: 12px;">
+              {{ viewClubTarget.intro || '尚未填寫簡介' }}
+            </div>
+            <p><strong>近期活動：</strong></p>
+            <ul v-if="getClubEvents(viewClubTarget.club_id).length > 0" style="padding-left: 18px;">
+              <li v-for="ev in getClubEvents(viewClubTarget.club_id)" :key="ev.event_id">
+                {{ ev.event_date }} — {{ ev.title }}
+              </li>
+            </ul>
+            <p v-else style="color: var(--muted);">目前尚無發布活動</p>
+          </div>
+        </div>
       </div>
 
-      <!-- 6. 系統用量與額度監控 -->
+      <!-- 6. 管理員設定（直接在後台新增／移除） -->
+      <div v-if="tab === 'admins'">
+        <section class="card">
+          <h2 style="margin-top: 0;">➕ 新增社務部管理員帳號</h2>
+          <p style="font-size: 0.88rem; color: var(--muted); margin-top: 0;">
+            新增後該 Google 帳號即可直接登入本系統並存取 <code>/admin</code> 管理後台（無須手動編輯試算表）。
+          </p>
+          <form @submit.prevent="addAdmin" style="display: grid; grid-template-columns: 1.4fr 1fr 0.8fr auto; gap: 10px; align-items: end;">
+            <div class="form-group" style="margin: 0;">
+              <label>Google Email *</label>
+              <input v-model="newAdmin.email" type="email" required placeholder="例如：cadre@ems.niu.edu.tw" />
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label>姓名／職稱 *</label>
+              <input v-model="newAdmin.name" type="text" required placeholder="例如：林同學（社務部部長）" />
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label>權限角色</label>
+              <select v-model="newAdmin.role">
+                <option value="admin">admin（幹部）</option>
+                <option value="super_admin">super_admin（主管理員）</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-success btn-sm" style="height: 38px;" :disabled="!!busyMap['admin:add']">
+              {{ busyMap['admin:add'] ? '新增中...' : '+ 新增管理員' }}
+            </button>
+          </form>
+        </section>
+
+        <section class="card table-wrap">
+          <h2 style="margin-top: 0;">目前管理員名單</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Google Email</th>
+                <th>姓名／職稱</th>
+                <th>角色</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="ad in data.admins" :key="ad.email">
+                <td><code>{{ ad.email }}</code></td>
+                <td>{{ ad.name }}</td>
+                <td><span class="badge badge-blue">{{ ad.role }}</span></td>
+                <td>
+                  <span v-if="String(ad.email).toLowerCase() === String(user?.email || '').toLowerCase()" class="badge badge-green">
+                    本人登入中
+                  </span>
+                  <button
+                    v-else
+                    class="btn btn-danger btn-sm"
+                    :disabled="!!busyMap['admin:rm:' + ad.email]"
+                    @click="removeAdmin(ad.email)"
+                  >
+                    {{ busyMap['admin:rm:' + ad.email] ? '移除中...' : '移除' }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <!-- 7. 系統用量與額度監控 + 資料庫手動清理 -->
       <div v-if="tab === 'usage'">
         <section class="card" style="border-left: 4px solid var(--warning); background: #fffbeb;">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
@@ -421,13 +665,8 @@
 
         <div v-if="usageError" class="alert alert-error">{{ usageError }}</div>
 
-        <div v-if="!usageData && !usageLoading" class="card" style="color: var(--muted); text-align: center; padding: 36px 20px;">
-          尚未執行查詢。請閱讀上方消耗說明後，點擊右上角「<strong>🔍 查詢最新系統用量</strong>」取得即時數據。
-        </div>
-
         <template v-if="usageData">
           <div class="grid-2">
-            <!-- Gmail 每日寄信額度 -->
             <section class="card">
               <div style="display: flex; justify-content: space-between; align-items: center;">
                 <h3 style="margin: 0;">✉️ Gmail 每日寄信額度</h3>
@@ -441,7 +680,6 @@
               </div>
             </section>
 
-            <!-- Google Drive 空間 -->
             <section class="card">
               <div style="display: flex; justify-content: space-between; align-items: center;">
                 <h3 style="margin: 0;">💾 Google Drive 總空間</h3>
@@ -455,7 +693,6 @@
               </div>
             </section>
 
-            <!-- Google Sheets 儲存格數 -->
             <section class="card">
               <div style="display: flex; justify-content: space-between; align-items: center;">
                 <h3 style="margin: 0;">📊 Google Sheets 儲存格</h3>
@@ -484,7 +721,6 @@
               </details>
             </section>
 
-            <!-- GitHub Repo 與建置次數 -->
             <section class="card">
               <div style="display: flex; justify-content: space-between; align-items: center;">
                 <h3 style="margin: 0;">🐙 GitHub Repo 與 Pages 建置</h3>
@@ -517,7 +753,6 @@
             </section>
           </div>
 
-          <!-- Apps Script 狀態與官方未提供 API 項目說明 -->
           <section class="card">
             <h3 style="margin-top: 0;">⚙️ Apps Script 配額狀態與其他平台說明</h3>
             <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
@@ -535,9 +770,41 @@
             </p>
           </section>
         </template>
+
+        <!-- 資料庫定期手動清理與空列壓縮 -->
+        <section class="card">
+          <h2 style="margin-top: 0;">🧹 Google Sheets 定期手動清理與空白列壓縮</h2>
+          <p style="font-size: 0.9rem; color: var(--muted);">
+            後端已實作空白列自動略過與真實列號定位，<strong>即使您手動在試算表按 Delete 清空內容留下空白列，也完全不會影響系統運作</strong>。定期執行此工具可安全清除歷史已結案舊資料並裁切多餘空白儲存格，維持試算表高速讀寫。
+          </p>
+
+          <div class="form-group" style="max-width: 340px;">
+            <label>資料保留期限（早於此期限的已結案資料才會被刪除）</label>
+            <select v-model.number="cleanupForm.retentionDays">
+              <option :value="180">保留最近 180 天（6 個月，推薦）</option>
+              <option :value="90">保留最近 90 天（3 個月）</option>
+              <option :value="30">保留最近 30 天（1 個月）</option>
+              <option :value="365">保留最近 365 天（1 年）</option>
+              <option :value="0">不限天數（清除所有已結案／已寄出紀錄）</option>
+            </select>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-bottom: 16px; font-size: 0.9rem;">
+            <label><input type="checkbox" v-model="cleanupForm.targets.compactBlankRows" /> 壓縮所有分頁中間空白列與多餘空儲存格（安全無損）</label>
+            <label><input type="checkbox" v-model="cleanupForm.targets.cleanEmailQueue" /> 清理已寄出信件紀錄（<code>Email_Queue</code>）</label>
+            <label><input type="checkbox" v-model="cleanupForm.targets.cleanClosedLoans" /> 清理已歸還／駁回器材紀錄（保留借出中與待審核）</label>
+            <label><input type="checkbox" v-model="cleanupForm.targets.cleanClosedSubsidies" /> 清理已結案／駁回補助紀錄（同步移出 PDF 至垃圾桶）</label>
+            <label><input type="checkbox" v-model="cleanupForm.targets.cleanPastConsultations" /> 清理已處理諮詢紀錄（保留待確認）</label>
+            <label><input type="checkbox" v-model="cleanupForm.targets.cleanAccountHistory" /> 清理已審核帳號申請與停用白名單紀錄</label>
+          </div>
+
+          <button class="btn btn-danger btn-sm" :disabled="!!busyMap['cleanup']" @click="runSheetsCleanup">
+            {{ busyMap['cleanup'] ? '⏳ 清理壓縮中...' : '🧹 執行資料庫清理與壓縮' }}
+          </button>
+        </section>
       </div>
 
-      <!-- 7. Notion 與內容維護指南 -->
+      <!-- 8. Notion 與內容維護指南 -->
       <section v-if="tab === 'guide'" class="card">
         <h2 style="margin-top: 0;">📖 網站內容維護與 Notion 操作指南</h2>
         <p style="color: var(--muted);">
@@ -558,7 +825,7 @@
                 <td><strong>首頁最新系統公告<br />公告與核銷頁面（/announcements）<br />補助經費核銷流程說明</strong></td>
                 <td><span class="badge badge-blue">Notion 資料庫</span></td>
                 <td>
-                  至 Notion「社務部系統公告資料庫」新增或編輯文章，將「狀態」設為 <strong>已發布</strong> 後，回本後台點擊右上角 <strong>「📢 立即同步發布 Notion 公告」</strong>（約 1～2 分鐘後更新上線；系統每 2 小時亦會自動同步一次）。
+                  至 Notion「社務部系統公告資料庫」新增或編輯文章，將「狀態」設為 <strong>已發布</strong> 後，系統每 2 小時自動同步；急件可回本後台點擊右上角 <strong>「📢 立即同步發布 Notion 公告」</strong>。
                 </td>
               </tr>
               <tr>
@@ -567,19 +834,9 @@
                 <td>直接將法規 PDF、會議紀錄或範本上傳至「<code>01_公布欄公開資料夾</code>」，<strong>上傳即自動生效</strong>，免重建網站。</td>
               </tr>
               <tr>
-                <td><strong>諮詢預約頁面公告（/consultation）</strong></td>
-                <td><span class="badge">本後台「諮詢預約」分頁</span></td>
-                <td>於上方「諮詢預約頁面公告管理」編輯儲存後，<strong>即時生效</strong>。</td>
-              </tr>
-              <tr>
-                <td><strong>社團資料與活動下架／修正<br />器材總庫存增減</strong></td>
+                <td><strong>諮詢預約頁面公告（/consultation）<br />全校社團／活動／器材庫存<br />社務部管理員帳號名單</strong></td>
                 <td><span class="badge">本後台對應分頁</span></td>
-                <td>直接於「社團與活動管理」或「器材借用」分頁修改。社團／活動修改後按「更新公開網站」即同步至前台。</td>
-              </tr>
-              <tr>
-                <td><strong>社務部管理員名單</strong></td>
-                <td><span class="badge">Google 試算表</span></td>
-                <td>打開資料庫試算表中的 <code>Admin_Whitelist</code> 分頁，新增或刪除幹部 Email 即可生效。</td>
+                <td>直接於本後台「諮詢預約」、「社團與活動管理」、「器材借用」或「👮 管理員設定」分頁修改，無須手動動試算表。</td>
               </tr>
             </tbody>
           </table>
@@ -613,8 +870,8 @@
           <li><strong>標題</strong>：公告主旨（顯示於首頁與公告頁）。</li>
           <li><strong>分類</strong>：可選「<code>系統公告</code>」、「<code>核銷說明</code>」、「<code>活動資訊</code>」、「<code>器材規範</code>」、「<code>一般公告</code>」。</li>
           <li><strong>狀態</strong>：須設為「<code>已發布</code>」才會同步上線；設為「<code>草稿</code>」或「<code>已封存</code>」則會從前台隱藏。</li>
-          <li><strong>置頂 / 排序權重</strong>：勾選「置頂」會排在最前面；「排序權重」數字越大越靠前。</li>
-          <li><strong>發布日期 / 摘要 / 外部連結</strong>：摘要若留空，系統會自動擷取內文前 90 字；頁面內文支援標題、條列、重點框（Callout）與直接貼圖（會自動轉存為站內圖片，永不破圖）。</li>
+          <li><strong>置頂 / 發布日期</strong>：勾選「置頂」會排在最前面；同是否置頂下依「發布日期」由新到舊排列。</li>
+          <li><strong>摘要 / 外部連結</strong>：摘要若留空，系統會自動擷取內文前 90 字；頁面內文支援標題、條列、重點框（Callout）與直接貼圖（會自動轉存為站內圖片，永不破圖）。</li>
         </ul>
       </section>
     </template>
@@ -622,15 +879,49 @@
 </template>
 
 <script setup lang="ts">
-const { isAdmin } = useAuth()
+const { isAdmin, user } = useAuth()
 const { callGas } = useGasApi()
 const { fetchAnnouncements } = useStaticData()
 
-const tab = ref<'accounts' | 'subsidies' | 'loans' | 'consults' | 'clubs' | 'usage' | 'guide'>('accounts')
+const tab = ref<'accounts' | 'subsidies' | 'loans' | 'consults' | 'clubs' | 'admins' | 'usage' | 'guide'>('accounts')
 const toast = ref('')
 const busyMessage = ref('')
 const busyMap = reactive<Record<string, boolean>>({})
 const notionSyncError = ref('')
+
+const accountSubTab = ref<'pending' | 'history'>('pending')
+const accountSearch = ref('')
+const accountStatusFilter = ref<'all' | 'approved' | 'rejected'>('all')
+
+const clubCategories = ['學術性', '學藝性', '康樂性', '服務性', '體育性', '自治性', '綜合性', '未分類']
+const clubCategoryFilter = ref('all')
+const clubSearch = ref('')
+const clubSortField = ref<'club_name' | 'category' | 'status'>('club_name')
+const clubSortAsc = ref(true)
+const clubModalOpen = ref(false)
+const viewClubTarget = ref<any>(null)
+const clubForm = reactive({
+  club_id: '',
+  club_name: '',
+  category: '學術性',
+  whitelist_status: 'active',
+  email: '',
+  intro: ''
+})
+
+const newAdmin = reactive({ email: '', name: '', role: 'admin' })
+
+const cleanupForm = reactive({
+  retentionDays: 180,
+  targets: {
+    compactBlankRows: true,
+    cleanEmailQueue: true,
+    cleanClosedLoans: true,
+    cleanClosedSubsidies: false,
+    cleanPastConsultations: true,
+    cleanAccountHistory: true
+  }
+})
 
 const notionDiag = computed(() => {
   const raw = notionSyncError.value
@@ -656,7 +947,7 @@ const notionDiag = computed(() => {
       summary: 'GitHub Secrets 中的 NOTION_TOKEN 無效、過期或格式有誤（如多出空白）。',
       steps: [
         '至 Notion Developers（開發人員連接）複製最新的 Internal Integration Secret（ntn_...）。',
-        '更新 GitHub Repo → Settings → Secrets → Actions 的 NOTION_TOKEN 后，再點「立即同步發布 Notion 公告」。'
+        '更新 GitHub Repo → Settings → Secrets → Actions 的 NOTION_TOKEN 後，再點「立即同步發布 Notion 公告」。'
       ],
       rawFormatted
     }
@@ -690,6 +981,7 @@ const notionDiag = computed(() => {
     rawFormatted
   }
 })
+
 const syncing = ref(false)
 const savingNotice = ref(false)
 const usageLoading = ref(false)
@@ -699,7 +991,6 @@ const usageData = ref<any>(null)
 let usageTimer: any = null
 const noticeDraft = ref('')
 const selectedOneHourSlot = reactive<Record<string, string>>({})
-const clubWhitelistStatus = reactive<Record<string, string>>({})
 const newEquip = reactive({ name: '', total_qty: 1, note: '' })
 
 const data = reactive<any>({
@@ -709,11 +1000,130 @@ const data = reactive<any>({
   loans: [],
   consultations: [],
   whitelist: [],
+  admins: [],
   clubs: [],
   clubEvents: [],
   consultationNotice: '',
-  bulletinFolderId: ''
+  bulletinFolderId: '',
+  calendarId: ''
 })
+
+const pendingAccountRequests = computed(() =>
+  (data.accountRequests || []).filter((r: any) => String(r.status || '').toLowerCase() === 'pending')
+)
+
+const historyAccountRequests = computed(() =>
+  (data.accountRequests || []).filter((r: any) => String(r.status || '').toLowerCase() !== 'pending')
+)
+
+const filteredAccountHistory = computed(() => {
+  const kw = accountSearch.value.trim().toLowerCase()
+  return historyAccountRequests.value.filter((r: any) => {
+    if (accountStatusFilter.value !== 'all' && r.status !== accountStatusFilter.value) return false
+    if (!kw) return true
+    return [r.req_id, r.club_name, r.email, r.applicant].some((v) =>
+      String(v || '').toLowerCase().includes(kw)
+    )
+  })
+})
+
+const adminCalendarSlots = computed(() => {
+  return (data.consultations || [])
+    .filter((c: any) => c.status === '已確認' && c.confirmed_slot)
+    .map((c: any) => {
+      const m = String(c.confirmed_slot).match(/(\d{4}-\d{2}-\d{2}).*?(\d{2}:\d{2}\s*[~-]\s*\d{2}:\d{2})/)
+      if (!m) return null
+      const prefix = c.type === 'admin' ? '[行政]' : '[創社]'
+      return {
+        date: m[1],
+        time: m[2].replace(/\s+/g, ''),
+        label: `${prefix} ${c.club_or_name}`,
+        type: c.type
+      }
+    })
+    .filter(Boolean)
+})
+
+function getClubWhitelistInfo(clubId: string) {
+  const rows = (data.whitelist || []).filter((w: any) => w.club_id === clubId)
+  return rows.find((w: any) => String(w.status).toLowerCase() === 'active') || rows[rows.length - 1] || {}
+}
+
+function getClubStatus(clubId: string): 'active' | 'inactive' {
+  const wl = (data.whitelist || []).find(
+    (w: any) => w.club_id === clubId && String(w.status).toLowerCase() === 'active'
+  )
+  return wl ? 'active' : 'inactive'
+}
+
+function getClubEvents(clubId: string) {
+  return (data.clubEvents || []).filter((e: any) => e.club_id === clubId)
+}
+
+const filteredClubs = computed(() => {
+  const kw = clubSearch.value.trim().toLowerCase()
+  const list = (data.clubs || []).filter((cl: any) => {
+    if (clubCategoryFilter.value !== 'all' && (cl.category || '未分類') !== clubCategoryFilter.value) {
+      return false
+    }
+    if (kw && !String(cl.club_name || '').toLowerCase().includes(kw)) return false
+    return true
+  })
+  return [...list].sort((a: any, b: any) => {
+    let va = ''
+    let vb = ''
+    if (clubSortField.value === 'status') {
+      va = getClubStatus(a.club_id)
+      vb = getClubStatus(b.club_id)
+    } else if (clubSortField.value === 'category') {
+      va = a.category || ''
+      vb = b.category || ''
+    } else {
+      va = a.club_name || ''
+      vb = b.club_name || ''
+    }
+    const cmp = String(va).localeCompare(String(vb), 'zh-Hant')
+    return clubSortAsc.value ? cmp : -cmp
+  })
+})
+
+function toggleClubSort(field: 'club_name' | 'category' | 'status') {
+  if (clubSortField.value === field) {
+    clubSortAsc.value = !clubSortAsc.value
+  } else {
+    clubSortField.value = field
+    clubSortAsc.value = true
+  }
+}
+
+function resetClubFilters() {
+  clubCategoryFilter.value = 'all'
+  clubSearch.value = ''
+}
+
+function openClubModal(cl: any | null) {
+  if (cl) {
+    const wl = getClubWhitelistInfo(cl.club_id)
+    Object.assign(clubForm, {
+      club_id: cl.club_id,
+      club_name: cl.club_name,
+      category: cl.category || '未分類',
+      whitelist_status: getClubStatus(cl.club_id),
+      email: wl.email || '',
+      intro: cl.intro || ''
+    })
+  } else {
+    Object.assign(clubForm, {
+      club_id: '',
+      club_name: '',
+      category: '學術性',
+      whitelist_status: 'active',
+      email: '',
+      intro: ''
+    })
+  }
+  clubModalOpen.value = true
+}
 
 async function runAdminAction(key: string, label: string, fn: () => Promise<void>) {
   if (busyMap[key]) return
@@ -743,16 +1153,7 @@ async function loadDashboard() {
     }
     Object.assign(data, res)
     noticeDraft.value = res.consultationNotice || ''
-    ;(res.clubs || []).forEach((cl: any) => {
-      const wl = (res.whitelist || []).find((w: any) => w.club_id === cl.club_id && String(w.status).toLowerCase() === 'active')
-      clubWhitelistStatus[cl.club_id] = wl ? 'active' : 'inactive'
-    })
   })
-}
-
-function getClubWhitelistInfo(clubId: string) {
-  const rows = (data.whitelist || []).filter((w: any) => w.club_id === clubId)
-  return rows.find((w: any) => String(w.status).toLowerCase() === 'active') || rows[rows.length - 1] || {}
 }
 
 function expandHourlyOptions(consult: any): string[] {
@@ -853,16 +1254,11 @@ async function rejectConsult(consult_id: string) {
   })
 }
 
-async function saveClubAdmin(cl: any) {
-  await runAdminAction('club:' + cl.club_id, '正在儲存社團資料', async () => {
-    await callGas('adminUpdateClub', {
-      club_id: cl.club_id,
-      club_name: cl.club_name,
-      category: cl.category,
-      intro: cl.intro,
-      whitelist_status: clubWhitelistStatus[cl.club_id]
-    })
-    toast.value = `社團「${cl.club_name}」資料已更新`
+async function submitClubModal() {
+  await runAdminAction('clubModal', '正在儲存社團資料', async () => {
+    await callGas('adminUpdateClub', { ...clubForm })
+    clubModalOpen.value = false
+    toast.value = `社團「${clubForm.club_name}」資料已儲存（請點擊「更新公開網站」同步前台）`
     await loadDashboard()
   })
 }
@@ -894,6 +1290,33 @@ async function deployClubChanges() {
   await runAdminAction('deploy', '正在觸發 GitHub Actions 重建公開網站', async () => {
     const res = await callGas<{ ok: boolean; message: string }>('adminTriggerSiteDeploy')
     toast.value = res.message
+  })
+}
+
+async function addAdmin() {
+  await runAdminAction('admin:add', '正在新增社務部管理員', async () => {
+    await callGas('adminAddAdmin', newAdmin)
+    toast.value = `已新增管理員 ${newAdmin.email}`
+    Object.assign(newAdmin, { email: '', name: '', role: 'admin' })
+    await loadDashboard()
+  })
+}
+
+async function removeAdmin(email: string) {
+  if (!confirm(`確定移除管理員 ${email}？`)) return
+  await runAdminAction('admin:rm:' + email, '正在移除管理員權限', async () => {
+    await callGas('adminRemoveAdmin', { email })
+    toast.value = `已移除管理員 ${email}`
+    await loadDashboard()
+  })
+}
+
+async function runSheetsCleanup() {
+  if (!confirm('確定依所選條件清理歷史資料並壓縮空白列？（待審核、借出中、未結案資料均不會被刪除）')) return
+  await runAdminAction('cleanup', '正在清理歷史資料並壓縮試算表空白列', async () => {
+    const res = await callGas<{ ok: boolean; message: string }>('adminCleanupSheets', cleanupForm)
+    toast.value = res.message
+    await loadDashboard()
   })
 }
 
@@ -951,3 +1374,26 @@ onBeforeUnmount(() => {
 
 watch(isAdmin, (v) => { if (v) loadDashboard() }, { immediate: true })
 </script>
+
+<style scoped>
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 16px;
+}
+.modal-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 22px;
+  width: 100%;
+  max-width: 560px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+}
+</style>
