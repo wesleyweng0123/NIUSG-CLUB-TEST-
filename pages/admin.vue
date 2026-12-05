@@ -47,7 +47,7 @@
         <button class="tab-btn" :class="{ active: tab === 'clubs' }" @click="setTab('clubs')">社團與活動管理 ({{ data.clubs.length }}/{{ data.clubEvents.length }})</button>
         <button class="tab-btn" :class="{ active: tab === 'admins' }" @click="setTab('admins')">👮 管理員設定 ({{ data.admins.length }})</button>
         <button class="tab-btn" :class="{ active: tab === 'usage' }" @click="setTab('usage')">📊 系統用量監控</button>
-        <button class="tab-btn" :class="{ active: tab === 'guide' }" @click="setTab('guide'">📖 Notion 與內容維護指南</button>
+        <button class="tab-btn" :class="{ active: tab === 'guide' }" @click="setTab('guide')">📖 Notion 與內容維護指南</button>
       </div>
 
       <!-- 1. 帳號申請（拆分為待審核清單 & 申請紀錄查詢） -->
