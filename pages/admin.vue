@@ -864,6 +864,14 @@
           <li><strong>置頂 / 發布日期</strong>：勾選「置頂」會排在最前面；同是否置頂下依「發布日期」由新到舊排列。</li>
           <li><strong>摘要 / 外部連結</strong>：摘要若留空，系統會自動擷取內文前 90 字；頁面內文支援標題、條列、重點框（Callout）與直接貼圖（會自動轉存為站內圖片，永不破圖）。</li>
         </ul>
+
+        <h3>💬 已預留 Discord（DC）Webhook 即時通知功能</h3>
+        <div class="alert alert-info" style="margin-bottom: 0;">
+          後端已內建 Discord Webhook 推播（<strong>不消耗每日 100 封寄信額度</strong>）。若有新帳號申請、補助申請、器材借用、諮詢預約或負庫存緊急預警時，系統可同步推播至指定 Discord 頻道。
+          <div style="margin-top: 6px; font-size: 0.88rem;">
+            <strong>啟用方式</strong>：於 Discord 頻道建立 Webhook 並複製網址 → 至 Apps Script「<strong>專案設定 → 指令碼屬性</strong>」新增屬性 <code>DISCORD_WEBHOOK_URL</code> 貼上網址儲存即可生效。
+          </div>
+        </div>
       </section>
     </template>
   </div>
