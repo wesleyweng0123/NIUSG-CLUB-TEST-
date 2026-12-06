@@ -8,12 +8,14 @@
             v-if="showSidebar"
             type="button"
             class="btn btn-outline btn-sm portal-mobile-btn"
+            aria-label="開啟功能選單"
             @click="mobileMenuOpen = !mobileMenuOpen"
           >
-            ☰
+            <AppIcon name="menu" :size="16" />
           </button>
           <NuxtLink to="/" class="brand">
-            <span>🏛️ 宜大學生會社務部</span>
+            <AppIcon name="building" :size="19" />
+            <span>宜大學生會社務部</span>
           </NuxtLink>
         </div>
 
@@ -23,8 +25,8 @@
           <NuxtLink to="/clubs" class="nav-link">社團與活動</NuxtLink>
           <NuxtLink to="/accounts" class="nav-link">帳號申請</NuxtLink>
           <NuxtLink to="/consultation" class="nav-link">諮詢預約</NuxtLink>
-          <NuxtLink v-if="isClub" to="/club/manage" class="nav-link">社團專區</NuxtLink>
-          <NuxtLink v-if="isAdmin" to="/admin" class="nav-link" style="color: #dc2626; font-weight: 700;">管理後台</NuxtLink>
+          <NuxtLink v-if="isClub" to="/club/manage" class="nav-link" :class="{ active: route.path.startsWith('/club') }">社團專區</NuxtLink>
+          <NuxtLink v-if="isAdmin" to="/admin" class="nav-link nav-link-admin">管理後台</NuxtLink>
         </nav>
 
         <div style="display: flex; align-items: center; gap: 10px; margin-left: auto;">
@@ -59,9 +61,10 @@
             type="button"
             class="portal-collapse-btn"
             :title="sidebarCollapsed ? '展開選單' : '收合選單'"
+            :aria-label="sidebarCollapsed ? '展開選單' : '收合選單'"
             @click="sidebarCollapsed = !sidebarCollapsed"
           >
-            {{ sidebarCollapsed ? '»' : '«' }}
+            <AppIcon :name="sidebarCollapsed ? 'chevrons-right' : 'chevrons-left'" :size="15" />
           </button>
         </div>
 
@@ -76,7 +79,7 @@
             :title="item.label"
             @click="mobileMenuOpen = false"
           >
-            <span>{{ item.icon }}</span>
+            <AppIcon :name="item.icon" :size="17" />
             <span v-if="!sidebarCollapsed">{{ item.label }}</span>
           </NuxtLink>
         </template>
@@ -92,7 +95,7 @@
             :title="item.label"
             @click="mobileMenuOpen = false"
           >
-            <span>{{ item.icon }}</span>
+            <AppIcon :name="item.icon" :size="17" />
             <span v-if="!sidebarCollapsed">{{ item.label }}</span>
           </NuxtLink>
         </template>
@@ -109,10 +112,11 @@
             <button
               type="button"
               class="btn btn-sm"
-              style="background: transparent; color: #991b1b; border: 1px solid #fecaca; padding: 2px 8px;"
+              style="background: transparent; color: var(--danger); border: 1px solid #fecdca; padding: 3px 6px;"
+              aria-label="關閉訊息"
               @click="authError = ''"
             >
-              ✕
+              <AppIcon name="x" :size="14" />
             </button>
           </div>
           <slot />
@@ -143,10 +147,11 @@
             <button
               type="button"
               class="btn btn-sm"
-              style="background: transparent; color: #991b1b; border: 1px solid #fecaca; padding: 2px 8px;"
+              style="background: transparent; color: var(--danger); border: 1px solid #fecdca; padding: 3px 6px;"
+              aria-label="關閉訊息"
               @click="authError = ''"
             >
-              ✕
+              <AppIcon name="x" :size="14" />
             </button>
           </div>
           <slot />
@@ -178,20 +183,20 @@ const isClubSidebar = computed(() => route.path.startsWith('/club') && isClub.va
 const showSidebar = computed(() => isAdminSidebar.value || isClubSidebar.value)
 
 const clubNavItems = [
-  { to: '/club/subsidy', icon: '💰', label: '補助經費' },
-  { to: '/club/equipment', icon: '🧰', label: '器材借用' },
-  { to: '/club/manage', icon: '✨', label: '社團簡介與活動' }
+  { to: '/club/subsidy', icon: 'coins', label: '補助經費' },
+  { to: '/club/equipment', icon: 'box', label: '器材借用' },
+  { to: '/club/manage', icon: 'sparkles', label: '社團簡介與活動' }
 ]
 
 const adminNavItems = [
-  { to: '/admin?tab=accounts', tab: 'accounts', icon: '⏳', label: '帳號申請審核' },
-  { to: '/admin?tab=subsidies', tab: 'subsidies', icon: '💰', label: '補助經費管理' },
-  { to: '/admin?tab=loans', tab: 'loans', icon: '🧰', label: '器材借用與庫存' },
-  { to: '/admin?tab=consults', tab: 'consults', icon: '📅', label: '諮詢預約與日曆' },
-  { to: '/admin?tab=clubs', tab: 'clubs', icon: '🏛️', label: '社團與活動管理' },
-  { to: '/admin?tab=admins', tab: 'admins', icon: '👮', label: '管理員設定' },
-  { to: '/admin?tab=usage', tab: 'usage', icon: '📊', label: '系統用量與清理' },
-  { to: '/admin?tab=guide', tab: 'guide', icon: '📖', label: 'Notion 維護指南' }
+  { to: '/admin?tab=accounts', tab: 'accounts', icon: 'clock', label: '帳號申請審核' },
+  { to: '/admin?tab=subsidies', tab: 'subsidies', icon: 'coins', label: '補助經費管理' },
+  { to: '/admin?tab=loans', tab: 'loans', icon: 'box', label: '器材借用與庫存' },
+  { to: '/admin?tab=consults', tab: 'consults', icon: 'calendar', label: '諮詢預約與日曆' },
+  { to: '/admin?tab=clubs', tab: 'clubs', icon: 'building', label: '社團與活動管理' },
+  { to: '/admin?tab=admins', tab: 'admins', icon: 'shield', label: '管理員設定' },
+  { to: '/admin?tab=usage', tab: 'usage', icon: 'bar-chart', label: '系統用量與清理' },
+  { to: '/admin?tab=guide', tab: 'guide', icon: 'book-open', label: 'Notion 維護指南' }
 ]
 
 function isAdminNavActive(tabName: string) {

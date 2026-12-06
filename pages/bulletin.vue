@@ -1,9 +1,9 @@
 <template>
   <div>
-    <h1>📂 公開文件公布欄</h1>
-    <p style="color: var(--muted);">
-      法規彙編、會議紀錄與表單範本均存放於社務部公開 Google Drive 資料夾，上傳即同步生效。
-    </p>
+    <div class="page-header">
+      <h1>公開文件公布欄</h1>
+      <p>法規彙編、會議紀錄與表單範本均存放於社務部公開 Google Drive 資料夾，上傳即同步生效。</p>
+    </div>
 
     <div class="card">
       <div v-if="folderId">

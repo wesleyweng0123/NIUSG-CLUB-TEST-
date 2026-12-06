@@ -1,6 +1,9 @@
 <template>
   <div>
-    <h1>🔑 社務部系統帳號申請與登記名單</h1>
+    <div class="page-header">
+      <h1>社務部系統帳號申請與登記名單</h1>
+      <p>社團專用帳號綁定申請及已核准社團名單查詢。</p>
+    </div>
 
     <div class="grid-2">
       <section class="card">
@@ -36,10 +39,10 @@
             <textarea v-model="form.note" rows="3"></textarea>
           </div>
           <button class="btn" type="submit" :disabled="submitting">
-            {{ submitting ? '⏳ 送出中，請稍候...' : '提交帳號申請' }}
+            {{ submitting ? '送出中，請稍候...' : '提交帳號申請' }}
           </button>
           <div v-if="submitting" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
-            ⏳ 系統寫入資料並寄發通知中（約 3～8 秒），請勿重複點擊。
+            系統寫入資料並寄發通知中（約 3 至 8 秒），請勿重複點擊。
           </div>
         </form>
       </section>

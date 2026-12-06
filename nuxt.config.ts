@@ -13,10 +13,13 @@ export default defineNuxtConfig({
         { name: 'description', content: '國立宜蘭大學學生會社務部官方入口：公告、公布欄、社團活動、經費補助、器材借用與諮詢預約。' },
         {
           'http-equiv': 'Content-Security-Policy',
-          content: "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com; frame-src https://accounts.google.com https://drive.google.com; object-src 'none'; base-uri 'self'"
+          content: "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com; frame-src https://accounts.google.com https://drive.google.com; object-src 'none'; base-uri 'self'"
         }
       ],
       link: [
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700&display=swap' },
         { rel: 'preconnect', href: 'https://script.google.com' },
         { rel: 'preconnect', href: 'https://script.googleusercontent.com' }
       ],

@@ -50,7 +50,7 @@
     </div>
 
     <div v-if="selectedDate" class="cal-detail">
-      <strong>📅 {{ selectedDate }} {{ adminMode ? '已排定諮詢行程' : '已預約／不開放時段' }}：</strong>
+      <strong>{{ selectedDate }} {{ adminMode ? '已排定諮詢行程' : '已預約／不開放時段' }}：</strong>
       <div v-if="selectedEvents.length === 0" style="color: var(--muted); font-size: 0.9rem; margin-top: 4px;">
         本日目前尚無已排定之諮詢時段（可自由挑選開放整點預約）。
       </div>
@@ -152,7 +152,7 @@ const selectedEvents = computed(() => {
 .cal-weekdays {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  background: #f1f5f9;
+  background: var(--bg-subtle);
   border: 1px solid var(--border);
   border-bottom: none;
   border-radius: 8px 8px 0 0;
@@ -180,14 +180,14 @@ const selectedEvents = computed(() => {
   transition: background 0.12s;
 }
 .cal-cell:hover:not(.cal-empty) {
-  background: #f8fafc;
+  background: var(--bg);
 }
 .cal-empty {
-  background: #f8fafc;
+  background: var(--bg);
   cursor: default;
 }
 .cal-today {
-  background: #eff6ff;
+  background: var(--primary-light);
 }
 .cal-selected {
   outline: 2px solid var(--primary);
@@ -214,12 +214,12 @@ const selectedEvents = computed(() => {
   text-overflow: ellipsis;
 }
 .cal-tag-busy {
-  background: #fee2e2;
-  color: #991b1b;
+  background: #fef3f2;
+  color: #b42318;
 }
 .cal-tag-admin {
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--primary-light);
+  color: var(--primary);
 }
 .cal-more {
   font-size: 0.72rem;
@@ -228,7 +228,7 @@ const selectedEvents = computed(() => {
 .cal-detail {
   margin-top: 12px;
   padding: 10px 14px;
-  background: #f8fafc;
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
 }

@@ -3,7 +3,7 @@
     <!-- 單篇公告詳情頁（仿圖四） -->
     <template v-if="activeItem">
       <div
-        style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: #f1f5f9; padding: 10px 16px; border-radius: 8px; margin-bottom: 18px; font-size: 0.9rem;"
+        style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: var(--bg-subtle); padding: 10px 16px; border-radius: 8px; margin-bottom: 18px; font-size: 0.9rem; border: 1px solid var(--border);"
       >
         <div style="color: var(--muted);">
           <NuxtLink to="/">首頁</NuxtLink>
@@ -17,7 +17,7 @@
 
       <article class="card">
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
-          <span v-if="activeItem.pinned" class="badge badge-red">置頂</span>
+          <span v-if="activeItem.pinned" class="badge badge-accent">置頂</span>
           <span class="badge badge-blue">{{ activeItem.category }}</span>
         </div>
         <h1 style="margin: 0 0 12px; font-size: 1.45rem; line-height: 1.45;">
@@ -37,7 +37,7 @@
             </div>
             <blockquote
               v-else-if="b.type === 'quote'"
-              style="margin: 4px 0; padding: 8px 14px; border-left: 3px solid var(--primary); background: #f8fafc; color: var(--muted);"
+              style="margin: 4px 0; padding: 8px 14px; border-left: 3px solid var(--primary); background: var(--bg); color: var(--muted);"
             >
               {{ b.text }}
             </blockquote>
@@ -61,15 +61,19 @@
 
         <div v-if="safeExternalUrl" style="margin-top: 18px;">
           <a :href="safeExternalUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm">
-            開啟相關連結 ↗
+            <span>開啟相關連結</span>
+            <AppIcon name="external-link" :size="14" />
           </a>
         </div>
       </article>
     </template>
 
-    <!-- 公告條列清單（仿圖三） -->
+    <!-- 公告條列清單 -->
     <template v-else>
-      <h1>📢 系統公告與補助核銷說明</h1>
+      <div class="page-header">
+        <h1>系統公告與補助核銷說明</h1>
+        <p>社務部官方公告、經費補助辦法與各類重要行事通知。</p>
+      </div>
       <div style="display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap;">
         <button
           v-for="cat in categories"
@@ -92,9 +96,9 @@
           :to="{ path: '/announcements', query: { id: item.id } }"
           class="ann-row"
         >
-          <span v-if="item.pinned" class="badge badge-red" style="flex-shrink: 0;">置頂</span>
-          <span class="ann-date">{{ item.date }}</span>
-          <span class="ann-title">【{{ item.category }}】{{ item.title }}</span>
+          <span v-if="item.pinned" class="badge badge-accent" style="flex-shrink: 0;">置頂</span>
+          <span class="ann-date tabular">{{ item.date }}</span>
+          <span class="ann-title"><span style="color: var(--primary); font-weight: 600;">[{{ item.category }}]</span> {{ item.title }}</span>
         </NuxtLink>
       </div>
     </template>
@@ -169,7 +173,7 @@ onMounted(async () => {
   border-bottom: none;
 }
 .ann-row:hover {
-  background: #f8fafc;
+  background: var(--bg);
   color: var(--primary);
   text-decoration: none;
 }

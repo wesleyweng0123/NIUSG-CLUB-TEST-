@@ -1,6 +1,9 @@
 <template>
   <div>
-    <h1>🧰 社團器材借用系統</h1>
+    <div class="page-header">
+      <h1>社團器材借用</h1>
+      <p>即時查詢社務部器材庫存區間、預約借用與檢視歷史紀錄。</p>
+    </div>
 
     <div v-if="!isClub" class="alert alert-info">
       <template v-if="isAdmin">
@@ -27,7 +30,8 @@
             <input v-model="query.endDate" type="date" />
           </div>
           <button class="btn" @click="checkAvailability" :disabled="checking">
-            {{ checking ? '⏳ 查詢中...' : '即時查詢庫存' }}
+            <AppIcon name="search" :size="15" />
+            <span>{{ checking ? '查詢中...' : '即時查詢庫存' }}</span>
           </button>
         </div>
 
@@ -85,10 +89,10 @@
             <input v-model="loanForm.purpose" type="text" required placeholder="例如：社博攤位使用" />
           </div>
           <button class="btn" type="submit" :disabled="submitting">
-            {{ submitting ? '⏳ 排隊鎖定並送出中...' : '送出借用預約' }}
+            {{ submitting ? '排隊鎖定並送出中...' : '送出借用預約' }}
           </button>
           <div v-if="submitting" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
-            ⏳ 系統正在檢查庫存鎖定並寄發通知（約 3～8 秒），請勿重複點擊。
+            系統正在檢查庫存鎖定並寄發通知（約 3 至 8 秒），請勿重複點擊。
           </div>
         </form>
       </section>

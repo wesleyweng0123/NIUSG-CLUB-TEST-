@@ -1,9 +1,13 @@
 <template>
   <div>
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
-      <h1 style="margin: 0;">✨ 社團簡介與活動管理</h1>
+    <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px;">
+      <div>
+        <h1>社團簡介與活動管理</h1>
+        <p>編輯公開網站顯示之社團介紹、社徽與近期活動預告。</p>
+      </div>
       <button v-if="isClub" class="btn btn-success" @click="triggerDeploy" :disabled="deploying">
-        {{ deploying ? '觸發中...' : '🚀 立即更新公開網站' }}
+        <AppIcon name="upload" :size="15" />
+        <span>{{ deploying ? '觸發中...' : '立即更新公開網站' }}</span>
       </button>
     </div>
 
@@ -48,10 +52,10 @@
               <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" @change="onLogoFile" />
             </div>
             <button class="btn" type="submit" :disabled="savingProfile">
-              {{ savingProfile ? '⏳ 儲存中，請稍候...' : '儲存社團簡介' }}
+              {{ savingProfile ? '儲存中，請稍候...' : '儲存社團簡介' }}
             </button>
             <div v-if="savingProfile" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
-              ⏳ 系統處理中，請勿重複點擊。
+              系統處理中，請勿重複點擊。
             </div>
           </form>
         </section>
@@ -83,10 +87,10 @@
               <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" @change="onEventFile" />
             </div>
             <button class="btn" type="submit" :disabled="savingEvent">
-              {{ savingEvent ? '⏳ 發布中，請稍候...' : '儲存活動' }}
+              {{ savingEvent ? '發布中，請稍候...' : '儲存活動' }}
             </button>
             <div v-if="savingEvent" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
-              ⏳ 系統處理與圖片上傳中，請勿重複點擊。
+              系統處理與圖片上傳中，請勿重複點擊。
             </div>
           </form>
         </section>

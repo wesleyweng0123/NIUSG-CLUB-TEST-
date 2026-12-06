@@ -1,14 +1,21 @@
 <template>
   <div>
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
-      <h1 style="margin: 0;">🛡️ 社務部管理後台 (/admin)</h1>
+    <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+      <div>
+        <h1 style="margin: 0;">社務部管理後台</h1>
+      </div>
       <div v-if="isAdmin" style="display: flex; gap: 8px; flex-wrap: wrap;">
         <button class="btn btn-outline btn-sm" :disabled="!!busyMap['refresh']" @click="loadDashboard">
-          {{ busyMap['refresh'] ? '⏳ 載入中...' : '🔄 重新整理' }}
+          <AppIcon name="refresh" :size="14" />
+          <span>{{ busyMap['refresh'] ? '載入中...' : '重新整理' }}</span>
         </button>
-        <button class="btn btn-outline btn-sm" @click="setTab('guide')">📖 內容與 Notion 修改說明</button>
+        <button class="btn btn-outline btn-sm" @click="setTab('guide')">
+          <AppIcon name="book-open" :size="14" />
+          <span>內容與 Notion 說明</span>
+        </button>
         <button class="btn btn-success btn-sm" :disabled="syncing || !!busyMap['notion']" @click="syncNotion">
-          {{ syncing ? '⏳ 觸發同步中...' : '📢 立即同步發布 Notion 公告' }}
+          <AppIcon name="megaphone" :size="14" />
+          <span>{{ syncing ? '觸發同步中...' : '立即同步發布 Notion 公告' }}</span>
         </button>
       </div>
     </div>
@@ -23,7 +30,10 @@
     <div v-if="toast" class="alert alert-info">{{ toast }}</div>
 
     <div v-if="notionSyncError && notionDiag" class="alert alert-error">
-      <div style="font-weight: 700; margin-bottom: 6px;">⚠️ Notion 公告同步異常：{{ notionDiag.title }}</div>
+      <div style="font-weight: 700; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+        <AppIcon name="alert" :size="16" />
+        <span>Notion 公告同步異常：{{ notionDiag.title }}</span>
+      </div>
       <div style="font-size: 0.9rem; margin-bottom: 8px;">{{ notionDiag.summary }}</div>
       <ul style="margin: 0 0 10px; padding-left: 20px; font-size: 0.88rem;">
         <li v-for="(step, idx) in notionDiag.steps" :key="idx">{{ step }}</li>
@@ -49,19 +59,19 @@
             :class="accountSubTab === 'pending' ? '' : 'btn-outline'"
             @click="accountSubTab = 'pending'"
           >
-            ⏳ 待審核清單 ({{ pendingAccountRequests.length }})
+            待審核清單 ({{ pendingAccountRequests.length }})
           </button>
           <button
             class="btn btn-sm"
             :class="accountSubTab === 'history' ? '' : 'btn-outline'"
             @click="accountSubTab = 'history'"
           >
-            🗂️ 申請紀錄查詢 ({{ historyAccountRequests.length }})
+            申請紀錄查詢 ({{ historyAccountRequests.length }})
           </button>
         </div>
 
         <section v-if="accountSubTab === 'pending'" class="card table-wrap">
-          <h2 style="margin-top: 0;">⏳ 待審核帳號申請</h2>
+          <h2 style="margin-top: 0;">待審核帳號申請</h2>
           <table>
             <thead>
               <tr>
@@ -106,7 +116,7 @@
 
         <section v-else class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
-            <h2 style="margin: 0;">🗂️ 歷史申請紀錄查詢</h2>
+            <h2 style="margin: 0;">歷史申請紀錄查詢</h2>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <input
                 v-model="accountSearch"
@@ -282,7 +292,7 @@
       <!-- 4. 諮詢預約、公告管理與預約日曆 -->
       <div v-if="tab === 'consults'">
         <section class="card">
-          <h2 style="margin-top: 0;">📢 諮詢預約頁面公告管理</h2>
+          <h2 style="margin-top: 0;">諮詢預約頁面公告管理</h2>
           <p style="font-size: 0.88rem; color: var(--muted); margin-top: 0;">
             此處文字會即時顯示於「諮詢預約系統（/consultation）」頁面頂部（留空則不顯示公告框）。
           </p>
@@ -296,7 +306,7 @@
 
         <section class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
-            <h2 style="margin: 0;">🗓️ 諮詢預約日曆檢視（已確認行程）</h2>
+            <h2 style="margin: 0;">諮詢預約日曆檢視（已確認行程）</h2>
             <a
               v-if="data.calendarId"
               :href="`https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(data.calendarId)}`"
@@ -304,7 +314,8 @@
               rel="noopener"
               class="btn btn-outline btn-sm"
             >
-              開啟共用 Google 日曆 ↗
+              <span>開啟共用 Google 日曆</span>
+              <AppIcon name="external-link" :size="14" />
             </a>
           </div>
           <ConsultationCalendar :slots="adminCalendarSlots" :admin-mode="true" />
@@ -367,13 +378,19 @@
       <div v-if="tab === 'clubs'">
         <section class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
-            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-              <button class="btn btn-outline btn-sm" @click="openClubModal(null)">＋ 新增</button>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <button class="btn btn-outline btn-sm" @click="openClubModal(null)">
+                <AppIcon name="plus" :size="14" />
+                <span>新增</span>
+              </button>
               <select v-model="clubCategoryFilter" style="width: auto; min-width: 140px;">
-                <option value="all">☷ 分類檢視：全部</option>
+                <option value="all">分類檢視：全部</option>
                 <option v-for="cat in clubCategories" :key="cat" :value="cat">{{ cat }}</option>
               </select>
-              <button class="btn btn-outline btn-sm" @click="resetClubFilters">🔄 清除過濾條件</button>
+              <button class="btn btn-outline btn-sm" @click="resetClubFilters">
+                <AppIcon name="refresh" :size="14" />
+                <span>清除過濾條件</span>
+              </button>
             </div>
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
               <input
@@ -383,7 +400,8 @@
                 style="width: 220px; border-radius: 999px;"
               />
               <button class="btn btn-success btn-sm" :disabled="!!busyMap['deploy']" @click="deployClubChanges">
-                {{ busyMap['deploy'] ? '觸發中...' : '🚀 更新公開網站' }}
+                <AppIcon name="upload" :size="14" />
+                <span>{{ busyMap['deploy'] ? '觸發中...' : '更新公開網站' }}</span>
               </button>
             </div>
           </div>
@@ -392,16 +410,16 @@
             <table>
               <thead>
                 <tr>
-                  <th style="background: #3f3f46; color: #fff; cursor: pointer;" @click="toggleClubSort('club_name')">
-                    ⬍ 社團中文名稱
+                  <th style="background: var(--primary); color: #fff; cursor: pointer;" @click="toggleClubSort('club_name')">
+                    社團中文名稱 ↕
                   </th>
-                  <th style="background: #3f3f46; color: #fff; cursor: pointer;" @click="toggleClubSort('category')">
-                    ⬍ 社團性質
+                  <th style="background: var(--primary); color: #fff; cursor: pointer;" @click="toggleClubSort('category')">
+                    社團性質 ↕
                   </th>
-                  <th style="background: #3f3f46; color: #fff; cursor: pointer;" @click="toggleClubSort('status')">
-                    ⬍ 社團狀態
+                  <th style="background: var(--primary); color: #fff; cursor: pointer;" @click="toggleClubSort('status')">
+                    社團狀態 ↕
                   </th>
-                  <th style="background: #3f3f46; color: #fff; width: 110px;">操作</th>
+                  <th style="background: var(--primary); color: #fff; width: 110px;">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -421,22 +439,22 @@
                     </span>
                   </td>
                   <td>
-                    <div style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden;">
+                    <div style="display: inline-flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden;">
                       <button
                         type="button"
                         title="編輯社團"
-                        style="background: #fff; border: none; border-right: 1px solid #cbd5e1; padding: 5px 10px; cursor: pointer;"
+                        style="background: #fff; color: var(--text); border: none; border-right: 1px solid var(--border-strong); padding: 5px 10px; cursor: pointer; display: inline-flex; align-items: center;"
                         @click="openClubModal(cl)"
                       >
-                        ✏️
+                        <AppIcon name="edit" :size="14" />
                       </button>
                       <button
                         type="button"
                         title="檢視詳情"
-                        style="background: #fff; border: none; padding: 5px 10px; cursor: pointer;"
+                        style="background: #fff; color: var(--text); border: none; padding: 5px 10px; cursor: pointer; display: inline-flex; align-items: center;"
                         @click="viewClubTarget = cl"
                       >
-                        🔍
+                        <AppIcon name="search" :size="14" />
                       </button>
                     </div>
                   </td>
@@ -559,7 +577,7 @@
       <!-- 6. 管理員設定（直接在後台新增／移除） -->
       <div v-if="tab === 'admins'">
         <section class="card">
-          <h2 style="margin-top: 0;">➕ 新增社務部管理員帳號</h2>
+          <h2 style="margin-top: 0;">新增社務部管理員帳號</h2>
           <p style="font-size: 0.88rem; color: var(--muted); margin-top: 0;">
             新增後該 Google 帳號即可直接登入本系統並存取 <code>/admin</code> 管理後台（無須手動編輯試算表）。
           </p>
@@ -622,14 +640,17 @@
 
       <!-- 7. 系統用量與額度監控 + 資料庫手動清理 -->
       <div v-if="tab === 'usage'">
-        <section class="card" style="border-left: 4px solid var(--warning); background: #fffbeb;">
+        <section class="card" style="border-left: 4px solid var(--warning); background: var(--accent-light);">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
             <div>
-              <h2 style="margin: 0 0 6px; color: #92400e;">⚠️ 請勿頻繁重複點擊查詢（點擊後才讀取，不做背景輪詢）</h2>
-              <p style="margin: 0 0 8px; font-size: 0.9rem; color: #78350f;">
-                為節省免費額度，系統不會在進入後台時自動查詢用量；<strong>建議每日巡檢或發現異常時查詢 1～2 次即可</strong>，點擊後按鈕將鎖定 10 秒防止連按。
+              <h2 style="margin: 0 0 6px; color: var(--warning); display: flex; align-items: center; gap: 6px;">
+                <AppIcon name="alert" :size="18" />
+                <span>請勿頻繁重複點擊查詢（點擊後才讀取，不做背景輪詢）</span>
+              </h2>
+              <p style="margin: 0 0 8px; font-size: 0.9rem; color: #7c521e;">
+                為節省免費額度，系統不會在進入後台時自動查詢用量；<strong>建議每日巡檢或發現異常時查詢 1 至 2 次即可</strong>，點擊後按鈕將鎖定 10 秒防止連按。
               </p>
-              <div style="font-size: 0.86rem; color: #78350f;">
+              <div style="font-size: 0.86rem; color: #7c521e;">
                 <strong>每次點擊「查詢最新系統用量」消耗額度：</strong>
                 <ul style="margin: 4px 0 0; padding-left: 18px;">
                   <li>Apps Script 外部請求（<code>UrlFetch</code>）：約 <strong>3 次</strong>（每日免費上限 20,000 次，佔 0.015%）</li>
@@ -645,9 +666,10 @@
                 :disabled="usageLoading || usageCooldown > 0"
                 @click="fetchSystemUsage"
               >
-                {{ usageLoading ? '讀取中...' : (usageCooldown > 0 ? `請稍候 (${usageCooldown}s)` : '🔍 查詢最新系統用量') }}
+                <AppIcon name="search" :size="14" />
+                <span>{{ usageLoading ? '讀取中...' : (usageCooldown > 0 ? `請稍候 (${usageCooldown}s)` : '查詢最新系統用量') }}</span>
               </button>
-              <small v-if="usageData?.checkedAt" style="color: #78350f;">
+              <small v-if="usageData?.checkedAt" style="color: #7c521e;">
                 上次查詢：{{ new Date(usageData.checkedAt).toLocaleString('zh-TW') }}
               </small>
             </div>
@@ -660,7 +682,7 @@
           <div class="grid-2">
             <section class="card">
               <div style="display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0;">✉️ Gmail 每日寄信額度</h3>
+                <h3 style="margin: 0;">Gmail 每日寄信額度</h3>
                 <span class="badge badge-blue">剩餘 {{ usageData.email.remaining }} 封</span>
               </div>
               <p style="margin: 8px 0 6px; font-size: 0.9rem; color: var(--muted);">
@@ -673,7 +695,7 @@
 
             <section class="card">
               <div style="display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0;">💾 Google Drive 總空間</h3>
+                <h3 style="margin: 0;">Google Drive 總空間</h3>
                 <span class="badge badge-blue">剩餘 {{ usageData.drive.remainingGB }} GB</span>
               </div>
               <p style="margin: 8px 0 6px; font-size: 0.9rem; color: var(--muted);">
@@ -686,7 +708,7 @@
 
             <section class="card">
               <div style="display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0;">📊 Google Sheets 儲存格</h3>
+                <h3 style="margin: 0;">Google Sheets 儲存格</h3>
                 <span class="badge badge-green">總資料 {{ usageData.sheets.totalRecords }} 筆</span>
               </div>
               <p style="margin: 8px 0 6px; font-size: 0.9rem; color: var(--muted);">
@@ -714,7 +736,7 @@
 
             <section class="card">
               <div style="display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0;">🐙 GitHub Repo 與 Pages 建置</h3>
+                <h3 style="margin: 0;">GitHub Repo 與 Pages 建置</h3>
                 <span class="badge" :class="usageData.github.ok ? 'badge-green' : 'badge-yellow'">
                   {{ usageData.github.ok ? (usageData.github.hasPat ? '已設 PAT' : '未設 PAT') : '查詢受限' }}
                 </span>
@@ -745,7 +767,7 @@
           </div>
 
           <section class="card">
-            <h3 style="margin-top: 0;">⚙️ Apps Script 配額狀態與其他平台說明</h3>
+            <h3 style="margin-top: 0;">Apps Script 配額狀態與其他平台說明</h3>
             <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
               <span class="badge badge-blue">排程觸發器：{{ usageData.appsScript.triggersCount }} / {{ usageData.appsScript.triggersLimit }}</span>
               <span class="badge badge-blue">今日 UrlFetch 累計：{{ usageData.appsScript.urlFetchToday }} / {{ usageData.appsScript.urlFetchLimit.toLocaleString() }}</span>
@@ -764,7 +786,7 @@
 
         <!-- 資料庫定期手動清理與空列壓縮 -->
         <section class="card">
-          <h2 style="margin-top: 0;">🧹 Google Sheets 定期手動清理與空白列壓縮</h2>
+          <h2 style="margin-top: 0;">Google Sheets 定期手動清理與空白列壓縮</h2>
           <p style="font-size: 0.9rem; color: var(--muted);">
             後端已實作空白列自動略過與真實列號定位，<strong>即使您手動在試算表按 Delete 清空內容留下空白列，也完全不會影響系統運作</strong>。定期執行此工具可安全清除歷史已結案舊資料並裁切多餘空白儲存格，維持試算表高速讀寫。
           </p>
@@ -790,14 +812,15 @@
           </div>
 
           <button class="btn btn-danger btn-sm" :disabled="!!busyMap['cleanup']" @click="runSheetsCleanup">
-            {{ busyMap['cleanup'] ? '⏳ 清理壓縮中...' : '🧹 執行資料庫清理與壓縮' }}
+            <AppIcon name="trash" :size="14" />
+            <span>{{ busyMap['cleanup'] ? '清理壓縮中...' : '執行資料庫清理與壓縮' }}</span>
           </button>
         </section>
       </div>
 
       <!-- 8. Notion 與內容維護指南 -->
       <section v-if="tab === 'guide'" class="card">
-        <h2 style="margin-top: 0;">📖 網站內容維護與 Notion 操作指南</h2>
+        <h2 style="margin-top: 0;">網站內容維護與 Notion 操作指南</h2>
         <p style="color: var(--muted);">
           為兼顧系統效能（避開 Apps Script 30 並發與試算表儲存限制）與換屆交接便利性，全站不同區塊的資料維護位置如下：
         </p>
@@ -1150,11 +1173,11 @@ function openClubModal(cl: any | null) {
 async function runAdminAction(key: string, label: string, fn: () => Promise<void>) {
   if (busyMap[key]) return
   busyMap[key] = true
-  busyMessage.value = `⏳ ${label}（請勿重複點擊或關閉視窗）...`
+  busyMessage.value = `${label}（請勿重複點擊或關閉視窗）...`
   try {
     await fn()
   } catch (e: any) {
-    toast.value = `❌ ${e?.message || '操作失敗'}`
+    toast.value = `操作失敗：${e?.message || '請稍後再試'}`
   } finally {
     busyMap[key] = false
     busyMessage.value = ''

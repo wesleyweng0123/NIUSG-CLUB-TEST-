@@ -1,6 +1,9 @@
 <template>
   <div>
-    <h1>💰 社團補助經費系統</h1>
+    <div class="page-header">
+      <h1>社團補助經費</h1>
+      <p>提交補助經費預算表、自動產製申請單 PDF 與追蹤審核核銷進度。</p>
+    </div>
 
     <div v-if="!isClub" class="alert alert-info">
       <template v-if="isAdmin">
@@ -20,7 +23,10 @@
         <div v-if="msg" class="alert alert-success">
           {{ msg }}
           <div v-if="lastPdfUrl" style="margin-top: 8px;">
-            <a :href="lastPdfUrl" target="_blank" class="btn btn-sm">📄 下載／列印補助經費申請單 PDF</a>
+            <a :href="lastPdfUrl" target="_blank" class="btn btn-sm">
+              <AppIcon name="file-text" :size="14" />
+              <span>下載／列印補助經費申請單 PDF</span>
+            </a>
           </div>
         </div>
         <div v-if="err" class="alert alert-error">{{ err }}</div>
@@ -56,10 +62,10 @@
           </div>
 
           <button class="btn" type="submit" :disabled="submitting">
-            {{ submitting ? '⏳ 送出並產製 PDF 中，請稍候...' : '送出補助申請並產製 PDF' }}
+            {{ submitting ? '送出並產製 PDF 中，請稍候...' : '送出補助申請並產製 PDF' }}
           </button>
           <div v-if="submitting" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
-            ⏳ 系統正在套印申請單 PDF（約 5～10 秒），請稍候勿重複點擊。
+            系統正在套印申請單 PDF（約 5 至 10 秒），請稍候勿重複點擊。
           </div>
         </form>
       </section>

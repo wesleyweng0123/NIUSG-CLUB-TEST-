@@ -1,11 +1,19 @@
 <template>
   <div>
-    <h1>🎓 全校社團簡介與近期活動</h1>
-    <p style="color: var(--muted);">本頁面讀取靜態建置資料，提供全校同學快速瀏覽各社團簡介與近期活動。</p>
+    <div class="page-header">
+      <h1>全校社團簡介與近期活動</h1>
+      <p>本頁面讀取靜態建置資料，提供全校同學快速瀏覽各社團簡介與近期活動。</p>
+    </div>
 
     <div class="tabs">
-      <button class="tab-btn" :class="{ active: tab === 'events' }" @click="tab = 'events'">🎉 近期活動 ({{ events.length }})</button>
-      <button class="tab-btn" :class="{ active: tab === 'clubs' }" @click="tab = 'clubs'">🏛️ 社團名錄 ({{ clubs.length }})</button>
+      <button class="tab-btn" :class="{ active: tab === 'events' }" @click="tab = 'events'">
+        <AppIcon name="calendar" :size="16" />
+        <span>近期活動 ({{ events.length }})</span>
+      </button>
+      <button class="tab-btn" :class="{ active: tab === 'clubs' }" @click="tab = 'clubs'">
+        <AppIcon name="building" :size="16" />
+        <span>社團名錄 ({{ clubs.length }})</span>
+      </button>
     </div>
 
     <div v-if="tab === 'events'">
@@ -23,7 +31,7 @@
             <span class="badge">{{ ev.event_date }}</span>
           </div>
           <h3 style="margin: 0 0 6px;">{{ ev.title }}</h3>
-          <div v-if="ev.location" style="font-size: 0.88rem; color: var(--muted); margin-bottom: 8px;">📍 {{ ev.location }}</div>
+          <div v-if="ev.location" style="font-size: 0.88rem; color: var(--muted); margin-bottom: 8px;">地點：{{ ev.location }}</div>
           <p style="margin: 0; white-space: pre-line; font-size: 0.92rem;">{{ ev.desc }}</p>
         </article>
       </div>

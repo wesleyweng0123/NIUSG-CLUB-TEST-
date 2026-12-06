@@ -1,14 +1,20 @@
 <template>
   <div>
-    <h1>📅 諮詢預約系統（創社諮詢／行政諮詢）</h1>
+    <div class="page-header">
+      <h1>諮詢預約系統</h1>
+      <p>提供創社籌備諮詢（免登入）與已登記社團之行政／系統使用諮詢。</p>
+    </div>
 
-    <section v-if="consultationNotice" class="card" style="border-left: 4px solid var(--primary); background: #eff6ff;">
-      <div style="font-weight: 700; margin-bottom: 6px; color: #1e3a8a;">📢 社務部諮詢預約公告</div>
-      <div style="white-space: pre-line; font-size: 0.94rem; color: #1e293b;">{{ consultationNotice }}</div>
+    <section v-if="consultationNotice" class="card" style="border-left: 4px solid var(--primary); background: var(--primary-light);">
+      <div style="font-weight: 700; margin-bottom: 6px; color: var(--primary-dark); display: flex; align-items: center; gap: 6px;">
+        <AppIcon name="megaphone" :size="16" />
+        <span>社務部諮詢預約公告</span>
+      </div>
+      <div style="white-space: pre-line; font-size: 0.94rem; color: var(--text);">{{ consultationNotice }}</div>
     </section>
 
     <section class="card">
-      <h2 style="margin-top: 0;">🗓️ 社務部諮詢時段預約狀況</h2>
+      <h2 style="margin-top: 0;">社務部諮詢時段預約狀況</h2>
       <p style="font-size: 0.88rem; color: var(--muted); margin-top: 0;">
         日曆中標示為「已預約／已滿」的時段代表已有預約或社務部另有行程，請挑選其他開放空檔填寫下方志願。
       </p>
@@ -16,8 +22,14 @@
     </section>
 
     <div class="tabs">
-      <button class="tab-btn" :class="{ active: mode === 'founding' }" @click="mode = 'founding'">🌱 社團創社諮詢（免登入）</button>
-      <button class="tab-btn" :class="{ active: mode === 'admin' }" @click="mode = 'admin'">🏛️ 社團行政／系統諮詢（須社團登入）</button>
+      <button class="tab-btn" :class="{ active: mode === 'founding' }" @click="mode = 'founding'">
+        <AppIcon name="sparkles" :size="16" />
+        <span>社團創社諮詢（免登入）</span>
+      </button>
+      <button class="tab-btn" :class="{ active: mode === 'admin' }" @click="mode = 'admin'">
+        <AppIcon name="building" :size="16" />
+        <span>社團行政／系統諮詢（須社團登入）</span>
+      </button>
     </div>
 
     <div v-if="mode === 'admin' && !isClub" class="alert alert-info">
@@ -95,10 +107,10 @@
         </div>
 
         <button class="btn" type="submit" :disabled="submitting">
-          {{ submitting ? '⏳ 送出中，請稍候...' : '送出諮詢預約' }}
+          {{ submitting ? '送出中，請稍候...' : '送出諮詢預約' }}
         </button>
         <div v-if="submitting" style="font-size: 0.85rem; color: var(--muted); margin-top: 6px;">
-          ⏳ 系統寫入資料與寄發通知中（約 3～8 秒），請勿重複點擊。
+          系統寫入資料與寄發通知中（約 3 至 8 秒），請勿重複點擊。
         </div>
       </form>
     </section>
