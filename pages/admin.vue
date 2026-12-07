@@ -700,7 +700,7 @@
         <div v-if="usageError" class="alert alert-error">{{ usageError }}</div>
 
         <template v-if="usageData">
-          <div class="grid-2">
+          <div class="grid-3">
             <section class="card">
               <div style="display: flex; justify-content: space-between; align-items: center;">
                 <h3 style="margin: 0;">Gmail 每日寄信額度</h3>
@@ -755,40 +755,66 @@
               </details>
             </section>
 
-            <section class="card">
-              <div style="display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0;">GitHub Repo 與 Pages 建置</h3>
-                <span class="badge" :class="usageData.github.ok ? 'badge-green' : 'badge-yellow'">
-                  {{ usageData.github.ok ? (usageData.github.hasPat ? '已設 PAT' : '未設 PAT') : '查詢受限' }}
-                </span>
-              </div>
-              <template v-if="usageData.github.ok">
-                <p style="margin: 8px 0 6px; font-size: 0.9rem; color: var(--muted);">
-                  Repo 體積：<strong>{{ usageData.github.repoSizeMB }} MB</strong> / 1,024 MB（建議 ≤ 1 GB，硬上限 5 GB）
-                </p>
-                <div style="height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-bottom: 10px;">
-                  <div :style="{ width: Math.max(1, usagePercent(usageData.github.repoSizeMB, usageData.github.repoSoftLimitMB)) + '%', height: '100%', background: usageColor(usagePercent(usageData.github.repoSizeMB, usageData.github.repoSoftLimitMB)) }"></div>
-                </div>
-                <p style="margin: 6px 0 6px; font-size: 0.9rem; color: var(--muted);">
-                  過去 1 小時建置：<strong>{{ usageData.github.buildsLastHour }}</strong> / {{ usageData.github.hourlyBuildLimit }} 次（軟上限；公開 Repo Actions 分鐘數無上限）
-                </p>
-                <div style="height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
-                  <div :style="{ width: usagePercent(usageData.github.buildsLastHour, usageData.github.hourlyBuildLimit) + '%', height: '100%', background: usageColor(usagePercent(usageData.github.buildsLastHour, usageData.github.hourlyBuildLimit)) }"></div>
-                </div>
-                <div v-if="usageData.github.latestRun" style="margin-top: 8px; font-size: 0.84rem; color: var(--muted);">
-                  最近部署：<strong>{{ usageData.github.latestRun.conclusion || usageData.github.latestRun.status }}</strong>
-                  （{{ new Date(usageData.github.latestRun.created_at).toLocaleString('zh-TW') }}）
-                  <a :href="usageData.github.latestRun.html_url" target="_blank" rel="noopener">查看紀錄 ↗</a>
-                </div>
-              </template>
-              <div v-else class="alert alert-error" style="margin-top: 10px; margin-bottom: 0;">
-                {{ usageData.github.error || '無法讀取 GitHub API' }}
-              </div>
-            </section>
           </div>
 
           <section class="card">
-            <h3 style="margin: 0 0 14px;">Apps Script 配額與各平台上限說明</h3>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+              <h3 style="margin: 0;">GitHub Repo、Actions 與 Pages 建置</h3>
+              <span class="badge" :class="usageData.github.ok ? 'badge-green' : 'badge-yellow'">
+                {{ usageData.github.ok ? (usageData.github.hasPat ? '已設 PAT' : '未設 PAT') : '查詢受限' }}
+              </span>
+            </div>
+
+            <div class="grid-2" style="gap: 24px; align-items: start;">
+              <div>
+                <template v-if="usageData.github.ok">
+                  <p style="margin: 0 0 6px; font-size: 0.9rem; color: var(--muted);">
+                    Repo 體積：<strong>{{ usageData.github.repoSizeMB }} MB</strong> / 1,024 MB（建議 ≤ 1 GB，硬上限 5 GB）
+                  </p>
+                  <div style="height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-bottom: 12px;">
+                    <div :style="{ width: Math.max(1, usagePercent(usageData.github.repoSizeMB, usageData.github.repoSoftLimitMB)) + '%', height: '100%', background: usageColor(usagePercent(usageData.github.repoSizeMB, usageData.github.repoSoftLimitMB)) }"></div>
+                  </div>
+                  <p style="margin: 0 0 6px; font-size: 0.9rem; color: var(--muted);">
+                    過去 1 小時建置：<strong>{{ usageData.github.buildsLastHour }}</strong> / {{ usageData.github.hourlyBuildLimit }} 次（軟上限）
+                  </p>
+                  <div style="height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
+                    <div :style="{ width: usagePercent(usageData.github.buildsLastHour, usageData.github.hourlyBuildLimit) + '%', height: '100%', background: usageColor(usagePercent(usageData.github.buildsLastHour, usageData.github.hourlyBuildLimit)) }"></div>
+                  </div>
+                  <div v-if="usageData.github.latestRun" style="margin-top: 10px; font-size: 0.84rem; color: var(--muted);">
+                    最近部署：<strong>{{ usageData.github.latestRun.conclusion || usageData.github.latestRun.status }}</strong>
+                    （{{ new Date(usageData.github.latestRun.created_at).toLocaleString('zh-TW') }}）
+                    <a :href="usageData.github.latestRun.html_url" target="_blank" rel="noopener">查看紀錄 ↗</a>
+                  </div>
+                </template>
+                <div v-else class="alert alert-error" style="margin: 0;">
+                  {{ usageData.github.error || '無法讀取 GitHub API' }}
+                </div>
+              </div>
+
+              <div style="padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); font-size: 0.85rem; color: var(--muted);">
+                <div style="font-weight: 700; color: var(--text); margin-bottom: 6px;">GitHub 相關免費額度與同步限制</div>
+                <ul style="margin: 0 0 10px; padding-left: 18px; line-height: 1.7;">
+                  <li><strong>Actions 執行時間：</strong>公開 Repo 免費無上限（單一 Job 最長 6 小時）。</li>
+                  <li><strong>Pages 部署頻率：</strong>軟上限 <strong>10 次／小時</strong>（社團資訊與 Notion 公告共用 6 分鐘冷卻，建置時一併下載 Notion 圖片防過期）。</li>
+                  <li><strong>Pages 每月流量：</strong>上限 <strong>100 GB／月</strong>（無開放 API 讀取，需至 GitHub 頁面手動檢視）。</li>
+                </ul>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                  <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/actions" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                    Actions 紀錄 ↗
+                  </a>
+                  <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/settings/pages" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                    Pages 設定 ↗
+                  </a>
+                  <a href="https://github.com/settings/billing" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                    GitHub Billing ↗
+                  </a>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <h3 style="margin: 0 0 14px;">Apps Script 配額與其他平台說明</h3>
 
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 18px;">
               <div style="padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);">
@@ -836,35 +862,6 @@
                       單次 API 最長執行 6 分鐘；免費帳號排程觸發器每日加總上限 90 分鐘。
                     </td>
                     <td style="font-size: 0.82rem; color: var(--muted);">已於上方即時監控</td>
-                  </tr>
-                  <tr>
-                    <td><strong>GitHub Actions</strong></td>
-                    <td>執行時間無上限<br />10 次部署／小時</td>
-                    <td style="font-size: 0.85rem; color: var(--muted);">
-                      公開 Repo 免費分鐘數無上限（單 Job 最長 6 小時）。社團資訊與 Notion 公告共用 6 分鐘冷卻，並於建置時下載 Notion 圖片防過期。
-                    </td>
-                    <td>
-                      <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/actions" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
-                        Actions 紀錄 ↗
-                      </a>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td><strong>GitHub Pages 流量</strong></td>
-                    <td>100 GB／月</td>
-                    <td style="font-size: 0.85rem; color: var(--muted);">
-                      無開放 API 讀取，請至 GitHub 專案 Pages 設定或帳號 Billing 檢視。
-                    </td>
-                    <td>
-                      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                        <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/settings/pages" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
-                          Pages ↗
-                        </a>
-                        <a href="https://github.com/settings/billing" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
-                          Billing ↗
-                        </a>
-                      </div>
-                    </td>
                   </tr>
                   <tr>
                     <td><strong>Notion 工作區空間</strong></td>
