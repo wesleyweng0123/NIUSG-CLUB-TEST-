@@ -795,8 +795,11 @@
               <span class="badge" :class="usageData.appsScript.pendingDeploy ? 'badge-yellow' : 'badge-green'">
                 {{ usageData.appsScript.pendingDeploy ? '尚有待補發網站更新' : '網站佇列已同步' }}
               </span>
-              <span v-if="usageData.appsScript.cooldownRemainSec > 0" class="badge badge-yellow">
-                部署冷卻剩餘：{{ usageData.appsScript.cooldownRemainSec }} 秒
+              <span v-if="deployCooldownRemain > 0" class="badge badge-yellow">
+                部署冷卻剩餘：{{ deployCooldownRemain }} 秒（結束時間 {{ deployCooldownEndTime }}）
+              </span>
+              <span v-else class="badge badge-green">
+                部署冷卻已結束（可立即同步）
               </span>
             </div>
             <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.88rem; color: var(--muted);">
@@ -1111,6 +1114,14 @@ const usageCooldown = ref(0)
 const usageError = ref('')
 const usageData = ref<any>(null)
 let usageTimer: any = null
+const deployCooldownRemain = ref(0)
+const deployCooldownEndAt = ref(0)
+let deployCooldownTimer: any = null
+const deployCooldownEndTime = computed(() =>
+  deployCooldownEndAt.value > 0
+    ? new Date(deployCooldownEndAt.value).toLocaleTimeString('zh-TW', { hour12: false })
+    : ''
+)
 const noticeDraft = ref('')
 const selectedOneHourSlot = reactive<Record<string, string>>({})
 const newEquip = reactive({ name: '', total_qty: 1, note: '' })
@@ -1508,6 +1519,23 @@ async function fetchSystemUsage() {
   try {
     const res = await callGas<any>('adminGetSystemUsage')
     usageData.value = res
+    if (deployCooldownTimer) clearInterval(deployCooldownTimer)
+    const remain = Number(res?.appsScript?.cooldownRemainSec || 0)
+    if (remain > 0) {
+      deployCooldownEndAt.value = Date.now() + remain * 1000
+      deployCooldownRemain.value = remain
+      deployCooldownTimer = setInterval(() => {
+        const left = Math.max(0, Math.ceil((deployCooldownEndAt.value - Date.now()) / 1000))
+        deployCooldownRemain.value = left
+        if (left <= 0) {
+          clearInterval(deployCooldownTimer)
+          deployCooldownTimer = null
+        }
+      }, 1000)
+    } else {
+      deployCooldownEndAt.value = 0
+      deployCooldownRemain.value = 0
+    }
     usageCooldown.value = 10
     if (usageTimer) clearInterval(usageTimer)
     usageTimer = setInterval(() => {
@@ -1527,6 +1555,7 @@ async function fetchSystemUsage() {
 
 onBeforeUnmount(() => {
   if (usageTimer) clearInterval(usageTimer)
+  if (deployCooldownTimer) clearInterval(deployCooldownTimer)
 })
 
 watch(isAdmin, (v) => { if (v) loadDashboard() }, { immediate: true })
