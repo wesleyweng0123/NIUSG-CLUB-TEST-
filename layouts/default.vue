@@ -39,10 +39,59 @@
             </span>
             <button class="btn btn-outline btn-sm" @click="logout">登出</button>
           </template>
-          <div v-else ref="gisBtnRef"></div>
+          <button v-else type="button" class="btn btn-sm" @click="openLoginModal">登入</button>
         </div>
       </div>
     </header>
+
+    <!-- 登入說明彈窗（圖一風格） -->
+    <div
+      v-if="loginModalOpen && !isLoggedIn"
+      class="login-modal-backdrop"
+      @click.self="loginModalOpen = false"
+    >
+      <div class="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
+        <div class="login-modal-header">
+          <div>
+            <div class="login-modal-eyebrow">國立宜蘭大學學生會社務部</div>
+            <h2 id="login-modal-title">登入社務部系統</h2>
+          </div>
+          <button
+            type="button"
+            class="login-modal-close"
+            aria-label="關閉登入視窗"
+            @click="loginModalOpen = false"
+          >
+            <AppIcon name="x" :size="18" />
+          </button>
+        </div>
+        <div class="login-modal-body">
+          <p style="margin: 0; font-size: 0.94rem; color: var(--text);">
+            請使用已於社務部完成白名單登記的 Google 帳號登入。登入後可使用「社團專區」（補助經費、器材借用與活動管理）或「社務部管理後台」。
+          </p>
+
+          <div class="login-modal-gis-wrap">
+            <div ref="gisBtnRef"></div>
+          </div>
+
+          <div v-if="authError" class="alert alert-error" style="margin-bottom: 14px; font-size: 0.86rem;">
+            {{ authError }}
+          </div>
+
+          <div class="login-modal-note">
+            <AppIcon name="shield" :size="16" style="margin-top: 2px; color: var(--primary);" />
+            <div>
+              <strong>各身分登入說明：</strong><br />
+              • <strong>社團帳號：</strong>請使用經審核綁定之 Google 信箱登入（每社團限 1 組，不限網域），尚未登記請先至
+              <NuxtLink to="/accounts" @click="loginModalOpen = false">帳號申請</NuxtLink>。<br />
+              • <strong>管理員：</strong>請使用後台授權之社務部管理員帳號登入。<br />
+              • <strong>一般同學／籌備中社團：</strong>瀏覽公告、公布欄與提交創社諮詢均無須登入；未登記於白名單的帳號將無法登入。系統僅讀取您的姓名與 Email 以驗證身分，詳見
+              <NuxtLink to="/privacy" @click="loginModalOpen = false">隱私權政策</NuxtLink>。
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- 僅管理後台 (/admin) 與社團專區 (/club/*) 使用左側選單 -->
     <div v-if="showSidebar" class="portal-body">
@@ -175,8 +224,15 @@
 const route = useRoute()
 const { user, loading, authError, isLoggedIn, isClub, isAdmin, verifySession, renderGoogleButton, logout } = useAuth()
 const gisBtnRef = ref<HTMLElement | null>(null)
+const loginModalOpen = ref(false)
 const sidebarCollapsed = ref(false)
 const mobileMenuOpen = ref(false)
+
+function openLoginModal() {
+  authError.value = ''
+  loginModalOpen.value = true
+  nextTick(() => renderGoogleButton(gisBtnRef.value))
+}
 
 const isAdminSidebar = computed(() => route.path.startsWith('/admin') && isAdmin.value)
 const isClubSidebar = computed(() => route.path.startsWith('/club') && isClub.value)
@@ -196,7 +252,8 @@ const adminNavItems = [
   { to: '/admin?tab=clubs', tab: 'clubs', icon: 'building', label: '社團與活動管理' },
   { to: '/admin?tab=admins', tab: 'admins', icon: 'shield', label: '管理員設定' },
   { to: '/admin?tab=usage', tab: 'usage', icon: 'bar-chart', label: '系統用量與清理' },
-  { to: '/admin?tab=guide', tab: 'guide', icon: 'book-open', label: 'Notion 維護指南' }
+  { to: '/admin?tab=publish', tab: 'publish', icon: 'megaphone', label: '文章與公告發布' },
+  { to: '/admin?tab=guide', tab: 'guide', icon: 'book-open', label: '系統維護指南' }
 ]
 
 function isAdminNavActive(tabName: string) {
@@ -206,13 +263,12 @@ function isAdminNavActive(tabName: string) {
 
 onMounted(async () => {
   await verifySession()
-  if (!isLoggedIn.value) {
-    renderGoogleButton(gisBtnRef.value)
-  }
 })
 
 watch(isLoggedIn, (loggedIn) => {
-  if (!loggedIn) {
+  if (loggedIn) {
+    loginModalOpen.value = false
+  } else if (loginModalOpen.value) {
     nextTick(() => renderGoogleButton(gisBtnRef.value))
   }
 })

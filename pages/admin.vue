@@ -4,19 +4,34 @@
       <div>
         <h1 style="margin: 0;">社務部管理後台</h1>
       </div>
-      <div v-if="isAdmin" style="display: flex; gap: 8px; flex-wrap: wrap;">
-        <button class="btn btn-outline btn-sm" :disabled="!!busyMap['refresh']" @click="loadDashboard">
-          <AppIcon name="refresh" :size="14" />
-          <span>{{ busyMap['refresh'] ? '載入中...' : '重新整理' }}</span>
-        </button>
-        <button class="btn btn-outline btn-sm" @click="setTab('guide')">
-          <AppIcon name="book-open" :size="14" />
-          <span>內容與 Notion 說明</span>
-        </button>
-        <button class="btn btn-success btn-sm" :disabled="syncing || !!busyMap['notion']" @click="syncNotion">
-          <AppIcon name="megaphone" :size="14" />
-          <span>{{ syncing ? '觸發同步中...' : '立即同步發布 Notion 公告' }}</span>
-        </button>
+      <div v-if="isAdmin" style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn btn-outline btn-sm" :disabled="!!busyMap['refresh']" @click="loadDashboard">
+            <AppIcon name="refresh" :size="14" />
+            <span>{{ busyMap['refresh'] ? '載入中...' : '重新整理' }}</span>
+          </button>
+          <button
+            class="btn btn-outline btn-sm"
+            :disabled="!!busyMap['deploy']"
+            title="觸發 GitHub Actions 重建公開網站（每 6 分鐘冷卻鎖定一次，冷卻期間會自動排入待補發佇列）"
+            @click="deployClubChanges"
+          >
+            <AppIcon name="upload" :size="14" />
+            <span>{{ busyMap['deploy'] ? '同步社團中...' : '立即同步社團資訊' }}</span>
+          </button>
+          <button
+            class="btn btn-success btn-sm"
+            :disabled="syncing || !!busyMap['notion']"
+            title="觸發 GitHub Actions 同步 Notion 最新公告（與社團資訊共用 6 分鐘建置冷卻鎖定）"
+            @click="syncNotion"
+          >
+            <AppIcon name="megaphone" :size="14" />
+            <span>{{ syncing ? '觸發同步中...' : '立即同步 Notion 公告' }}</span>
+          </button>
+        </div>
+        <small style="font-size: 0.76rem; color: var(--muted);">
+          ※ 「立即同步社團資訊」與「立即同步 Notion 公告」共用 GitHub Actions 6 分鐘冷卻鎖定，冷卻期間將自動排入佇列補發。
+        </small>
       </div>
     </div>
 
@@ -318,7 +333,13 @@
               <AppIcon name="external-link" :size="14" />
             </a>
           </div>
-          <ConsultationCalendar :slots="adminCalendarSlots" :admin-mode="true" />
+          <ConsultationCalendar
+            :slots="adminCalendarSlots"
+            :admin-mode="true"
+            :busy="!!busyMap['cal']"
+            @add-event="addCalendarEvent"
+            @delete-event="deleteCalendarEvent"
+          />
         </section>
 
         <section class="card table-wrap">
@@ -778,9 +799,28 @@
                 部署冷卻剩餘：{{ usageData.appsScript.cooldownRemainSec }} 秒
               </span>
             </div>
-            <p style="margin: 0; font-size: 0.88rem; color: var(--muted);">
-              ※ <strong>GitHub Pages 每月流量（100 GB 上限）</strong>、<strong>Notion 工作區總檔案空間（10 GB 上限）</strong>與 <strong>Google OAuth 權杖授予頻率（每日 10,000 次上限，每日重設）</strong>因未開放直接查詢 API，無法顯示於此；Notion 容量可至 Notion 左側「Settings → Billing / Plan」查看，OAuth 流量可至 Google Cloud Console →「Google Auth Platform → 總覽」查看。
-            </p>
+            <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.88rem; color: var(--muted);">
+              <strong style="color: var(--text);">無法透過 API 自動抓取用量的項目與手動查看方式：</strong>
+              <ul style="margin: 6px 0 0; padding-left: 20px; line-height: 1.75;">
+                <li>
+                  <strong>GitHub Pages 每月流量（上限 100 GB／月）：</strong>請登入 GitHub 後至專案 Pages 設定或帳戶 Billing 用量頁查看
+                  —
+                  <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/settings/pages" target="_blank" rel="noopener noreferrer">Pages 設定 ↗</a>
+                  ／
+                  <a href="https://github.com/settings/billing" target="_blank" rel="noopener noreferrer">GitHub Billing ↗</a>
+                </li>
+                <li>
+                  <strong>Notion 工作區總檔案空間（上限 10 GB）：</strong>請登入 Notion 後至左側選單「Settings → Billing / Plan」檢視目前儲存空間使用量
+                  —
+                  <a href="https://www.notion.so/" target="_blank" rel="noopener noreferrer">開啟 Notion 工作區 ↗</a>
+                </li>
+                <li>
+                  <strong>Google OAuth 權杖授予頻率（上限 10,000 次／日，每日重設）：</strong>請至 Google Cloud Console →「Google Auth Platform → 總覽」查看每日授權次數與流量圖表
+                  —
+                  <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer">前往 Google Auth Platform 總覽 ↗</a>
+                </li>
+              </ul>
+            </div>
           </section>
         </template>
 
@@ -818,9 +858,51 @@
         </section>
       </div>
 
-      <!-- 8. Notion 與內容維護指南 -->
+      <!-- 8. 文章與公告發布（引導至 Notion 編輯） -->
+      <section v-if="tab === 'publish'" class="card">
+        <h2 style="margin-top: 0;">文章與公告發布（Notion 內容管理）</h2>
+        <p style="color: var(--muted); margin-top: 0;">
+          本系統之首頁「最新系統公告」、「公告與核銷（/announcements）」及「補助經費核銷流程說明」皆統一透過 Notion 資料庫撰寫與排版，確保圖片、標題、引言與重點框能完整呈現。
+        </p>
+
+        <div class="alert alert-info" style="margin-bottom: 18px;">
+          <strong>發布與編輯步驟：</strong>
+          <ol style="margin: 8px 0 0; padding-left: 20px; line-height: 1.75;">
+            <li>點擊下方「前往 Notion 編輯公告」開啟社務部系統公告資料庫。</li>
+            <li>新增或修改頁面後，請確認「<strong>狀態</strong>」欄位選為 <strong>已發布</strong>（草稿或下架不會同步至公開網站）。</li>
+            <li>依需求填寫「<strong>分類</strong>」、「<strong>日期</strong>」、「<strong>置頂</strong>」與「<strong>外部連結</strong>」，內文可直接插入圖片、標題或清單。</li>
+            <li>系統每 2 小時會自動同步更新；若為急件，編輯完成後可直接點擊下方或右上角的「<strong>立即同步 Notion 公告</strong>」（受 GitHub Actions 6 分鐘冷卻鎖定保護，約 1 至 2 分鐘生效）。</li>
+          </ol>
+        </div>
+
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <a
+            href="https://www.notion.so/42c39d98e883812b824ee2f88e9a9fd5"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-sm"
+          >
+            <AppIcon name="external-link" :size="14" />
+            <span>前往 Notion 編輯公告</span>
+          </a>
+          <button
+            class="btn btn-success btn-sm"
+            :disabled="syncing || !!busyMap['notion']"
+            @click="syncNotion"
+          >
+            <AppIcon name="megaphone" :size="14" />
+            <span>{{ syncing ? '觸發同步中...' : '立即同步 Notion 公告' }}</span>
+          </button>
+          <NuxtLink to="/announcements" class="btn btn-outline btn-sm">
+            <span>檢視前台公告與核銷頁</span>
+            <AppIcon name="arrow-right" :size="14" />
+          </NuxtLink>
+        </div>
+      </section>
+
+      <!-- 9. 系統維護指南 -->
       <section v-if="tab === 'guide'" class="card">
-        <h2 style="margin-top: 0;">網站內容維護與 Notion 操作指南</h2>
+        <h2 style="margin-top: 0;">系統維護與操作指南</h2>
         <p style="color: var(--muted);">
           為兼顧系統效能（避開 Apps Script 30 並發與試算表儲存限制）與換屆交接便利性，全站不同區塊的資料維護位置如下：
         </p>
@@ -839,7 +921,7 @@
                 <td><strong>首頁最新系統公告<br />公告與核銷頁面（/announcements）<br />補助經費核銷流程說明</strong></td>
                 <td><span class="badge badge-blue">Notion 資料庫</span></td>
                 <td>
-                  至 Notion「社務部系統公告資料庫」新增或編輯文章，將「狀態」設為 <strong>已發布</strong> 後，系統每 2 小時自動同步；急件可回本後台點擊右上角 <strong>「📢 立即同步發布 Notion 公告」</strong>。
+                  至左側選單「文章與公告發布」開啟 Notion 資料庫編輯，將狀態設為 <strong>已發布</strong> 後每 2 小時自動同步；急件可點右上角 <strong>「立即同步 Notion 公告」</strong>。
                 </td>
               </tr>
               <tr>
@@ -850,28 +932,23 @@
               <tr>
                 <td><strong>諮詢預約頁面公告（/consultation）<br />全校社團／活動／器材庫存<br />社務部管理員帳號名單</strong></td>
                 <td><span class="badge">本後台對應分頁</span></td>
-                <td>直接於本後台「諮詢預約」、「社團與活動管理」、「器材借用」或「👮 管理員設定」分頁修改，無須手動動試算表。</td>
+                <td>直接於本後台「諮詢預約」、「社團與活動管理」、「器材借用」或「管理員設定」分頁修改，修改社團資訊後可點右上角 <strong>「立即同步社團資訊」</strong> 重建靜態資料。</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <div class="alert alert-info">
-          <strong>🔗 快速開啟維護入口：</strong>
+          <strong>快速開啟維護入口：</strong>
           <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px;">
-            <a
-              href="https://www.notion.so/42c39d98e883812b824ee2f88e9a9fd5"
-              target="_blank"
-              rel="noopener"
-              class="btn btn-sm"
-            >
-              開啟 Notion 社務部系統公告資料庫 ↗
-            </a>
+            <button type="button" class="btn btn-sm" @click="setTab('publish')">
+              前往文章與公告發布頁面
+            </button>
             <a
               v-if="data.bulletinFolderId"
               :href="`https://drive.google.com/drive/folders/${data.bulletinFolderId}`"
               target="_blank"
-              rel="noopener"
+              rel="noopener noreferrer"
               class="btn btn-outline btn-sm"
             >
               開啟 Google Drive 公開公布欄資料夾 ↗
@@ -901,8 +978,8 @@
 </template>
 
 <script setup lang="ts">
-type AdminTab = 'accounts' | 'subsidies' | 'loans' | 'consults' | 'clubs' | 'admins' | 'usage' | 'guide'
-const validTabs: AdminTab[] = ['accounts', 'subsidies', 'loans', 'consults', 'clubs', 'admins', 'usage', 'guide']
+type AdminTab = 'accounts' | 'subsidies' | 'loans' | 'consults' | 'clubs' | 'admins' | 'usage' | 'publish' | 'guide'
+const validTabs: AdminTab[] = ['accounts', 'subsidies', 'loans', 'consults', 'clubs', 'admins', 'usage', 'publish', 'guide']
 
 const route = useRoute()
 const router = useRouter()
@@ -1044,6 +1121,7 @@ const data = reactive<any>({
   inventory: [],
   loans: [],
   consultations: [],
+  calendarEvents: [],
   whitelist: [],
   admins: [],
   clubs: [],
@@ -1073,20 +1151,37 @@ const filteredAccountHistory = computed(() => {
 })
 
 const adminCalendarSlots = computed(() => {
-  return (data.consultations || [])
-    .filter((c: any) => c.status === '已確認' && c.confirmed_slot)
-    .map((c: any) => {
-      const m = String(c.confirmed_slot).match(/(\d{4}-\d{2}-\d{2}).*?(\d{2}:\d{2}\s*[~-]\s*\d{2}:\d{2})/)
-      if (!m) return null
-      const prefix = c.type === 'admin' ? '[行政]' : '[創社]'
-      return {
-        date: m[1],
-        time: m[2].replace(/\s+/g, ''),
-        label: `${prefix} ${c.club_or_name}`,
-        type: c.type
-      }
+  const result: any[] = []
+  const seen = new Set<string>()
+  ;(data.calendarEvents || []).forEach((ev: any) => {
+    if (!ev?.date || !ev?.time) return
+    seen.add(`${ev.date}_${ev.time}`)
+    result.push({
+      id: ev.id,
+      date: ev.date,
+      time: ev.time,
+      label: ev.label || '不開放（社務部行程）',
+      editable: true
     })
-    .filter(Boolean)
+  })
+  ;(data.consultations || [])
+    .filter((c: any) => c.status === '已確認' && c.confirmed_slot)
+    .forEach((c: any) => {
+      const m = String(c.confirmed_slot).match(/(\d{4}-\d{2}-\d{2}).*?(\d{2}:\d{2}\s*[~-]\s*\d{2}:\d{2})/)
+      if (!m) return
+      const time = m[2].replace(/\s+/g, '')
+      const key = `${m[1]}_${time}`
+      if (seen.has(key)) return
+      const prefix = c.type === 'admin' ? '[行政]' : '[創社]'
+      result.push({
+        date: m[1],
+        time,
+        label: `${prefix} ${c.club_or_name}`,
+        type: c.type,
+        editable: false
+      })
+    })
+  return result
 })
 
 function getClubWhitelistInfo(clubId: string) {
@@ -1327,6 +1422,23 @@ async function deleteClubEventAdmin(event_id: string) {
   await runAdminAction('evt:' + event_id, '正在刪除活動與圖片', async () => {
     await callGas('adminDeleteClubEvent', { event_id })
     toast.value = `活動 ${event_id} 已刪除`
+    await loadDashboard()
+  })
+}
+
+async function addCalendarEvent(payload: { date: string; startTime: string; endTime: string; title: string }) {
+  await runAdminAction('cal', '正在新增日曆行程', async () => {
+    await callGas('adminAddCalendarEvent', payload)
+    toast.value = `已新增 ${payload.date} ${payload.startTime}~${payload.endTime} 行事曆行程`
+    await loadDashboard()
+  })
+}
+
+async function deleteCalendarEvent(eventId: string) {
+  if (!confirm('確定從共用 Google 日曆刪除此筆行程？')) return
+  await runAdminAction('cal', '正在刪除日曆行程', async () => {
+    await callGas('adminDeleteCalendarEvent', { eventId })
+    toast.value = '已從共用 Google 日曆刪除該行程'
     await loadDashboard()
   })
 }

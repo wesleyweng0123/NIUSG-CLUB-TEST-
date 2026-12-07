@@ -707,3 +707,93 @@ tbody tr:hover {
     scroll-behavior: auto !important;
   }
 }
+
+/* ==================== 登入說明彈窗 ==================== */
+.login-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(20, 25, 35, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.login-modal {
+  width: 100%;
+  max-width: 470px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.24);
+}
+
+.login-modal-header {
+  background: var(--primary);
+  color: #ffffff;
+  padding: 20px 24px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.login-modal-eyebrow {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #e6c697;
+  margin-bottom: 4px;
+}
+
+.login-modal-header h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  color: #ffffff;
+}
+
+.login-modal-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.login-modal-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.login-modal-body {
+  padding: 22px 24px 24px;
+}
+
+.login-modal-gis-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 46px;
+  margin: 18px 0;
+}
+
+.login-modal-note {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 13px 15px;
+  font-size: 0.85rem;
+  line-height: 1.65;
+  color: var(--muted);
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}

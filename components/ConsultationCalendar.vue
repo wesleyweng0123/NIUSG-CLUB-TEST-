@@ -55,29 +55,116 @@
         本日目前尚無已排定之諮詢時段（可自由挑選開放整點預約）。
       </div>
       <ul v-else style="margin: 6px 0 0; padding-left: 18px; font-size: 0.9rem;">
-        <li v-for="(ev, idx) in selectedEvents" :key="idx">
-          <code>{{ ev.time }}</code> — {{ ev.label || '已預約' }}
+        <li
+          v-for="(ev, idx) in selectedEvents"
+          :key="ev.id || idx"
+          style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0;"
+        >
+          <span>
+            <code>{{ ev.time }}</code> — {{ ev.label || '已預約' }}
+          </span>
+          <button
+            v-if="adminMode && ev.editable && ev.id"
+            type="button"
+            class="btn btn-danger btn-sm"
+            style="padding: 2px 8px; font-size: 0.76rem;"
+            :disabled="busy"
+            @click="$emit('delete-event', ev.id)"
+          >
+            刪除
+          </button>
         </li>
       </ul>
+
+      <form
+        v-if="adminMode"
+        style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-strong); display: grid; grid-template-columns: 0.9fr 0.9fr 1.6fr auto; gap: 8px; align-items: end;"
+        @submit.prevent="submitNewEvent"
+      >
+        <div class="form-group" style="margin: 0;">
+          <label style="font-size: 0.8rem;">開始時間</label>
+          <select v-model="newEvent.startTime" :disabled="busy">
+            <option v-for="h in hourOptions.slice(0, -1)" :key="h" :value="h">{{ h }}</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin: 0;">
+          <label style="font-size: 0.8rem;">結束時間</label>
+          <select v-model="newEvent.endTime" :disabled="busy">
+            <option v-for="h in endHourOptions" :key="h" :value="h">{{ h }}</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin: 0;">
+          <label style="font-size: 0.8rem;">行程名稱／不開放原因</label>
+          <input
+            v-model="newEvent.title"
+            type="text"
+            required
+            placeholder="例如：不開放（社務部例會）"
+            :disabled="busy"
+          />
+        </div>
+        <button type="submit" class="btn btn-sm" style="height: 37px;" :disabled="busy">
+          {{ busy ? '處理中...' : '＋ 新增至日曆' }}
+        </button>
+      </form>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 export interface CalendarSlotItem {
+  id?: string
   date: string
   time: string
   label?: string
   type?: string
+  editable?: boolean
 }
 
 const props = withDefaults(
   defineProps<{
     slots: CalendarSlotItem[]
     adminMode?: boolean
+    busy?: boolean
   }>(),
-  { adminMode: false }
+  { adminMode: false, busy: false }
 )
+
+const emit = defineEmits<{
+  (e: 'add-event', payload: { date: string; startTime: string; endTime: string; title: string }): void
+  (e: 'delete-event', eventId: string): void
+}>()
+
+const hourOptions = Array.from({ length: 13 }, (_, i) => `${String(10 + i).padStart(2, '0')}:00`)
+const newEvent = reactive({
+  startTime: '12:00',
+  endTime: '13:00',
+  title: '不開放（社務部行程）'
+})
+
+const endHourOptions = computed(() =>
+  hourOptions.filter((h) => h > newEvent.startTime)
+)
+
+watch(
+  () => newEvent.startTime,
+  (val) => {
+    if (newEvent.endTime <= val) {
+      const next = endHourOptions.value[0]
+      if (next) newEvent.endTime = next
+    }
+  }
+)
+
+function submitNewEvent() {
+  if (!selectedDate.value || props.busy) return
+  emit('add-event', {
+    date: selectedDate.value,
+    startTime: newEvent.startTime,
+    endTime: newEvent.endTime,
+    title: newEvent.title.trim() || '不開放（社務部行程）'
+  })
+}
 
 const now = new Date()
 const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`

@@ -360,6 +360,12 @@ function doPost(e) {
       case 'adminConfirmConsultation':
         requireAdmin();
         return jsonOut_(adminConfirmConsultation_(payload));
+      case 'adminAddCalendarEvent':
+        requireAdmin();
+        return jsonOut_(adminAddCalendarEvent_(payload));
+      case 'adminDeleteCalendarEvent':
+        requireAdmin();
+        return jsonOut_(adminDeleteCalendarEvent_(payload));
       case 'adminUpdateClub':
         requireAdmin();
         return jsonOut_(adminUpdateClub_(payload));
@@ -1344,6 +1350,79 @@ function getPublicBookedConsultSlots_() {
   return Object.keys(map).map(function (k) { return map[k]; });
 }
 
+function getAdminCalendarEvents_() {
+  const calId = getProp_('CALENDAR_ID');
+  if (!calId) return [];
+  try {
+    const cal = CalendarApp.getCalendarById(calId);
+    if (!cal) return [];
+    const now = Date.now();
+    const start = new Date(now - 30 * 24 * 60 * 60 * 1000);
+    const end = new Date(now + 90 * 24 * 60 * 60 * 1000);
+    return cal.getEvents(start, end).map(function (ev) {
+      const st = ev.getStartTime();
+      const et = ev.getEndTime();
+      const dateStr = Utilities.formatDate(st, 'Asia/Taipei', 'yyyy-MM-dd');
+      const startTime = Utilities.formatDate(st, 'Asia/Taipei', 'HH:mm');
+      const endTime = Utilities.formatDate(et, 'Asia/Taipei', 'HH:mm');
+      return {
+        id: ev.getId(),
+        date: dateStr,
+        startTime: startTime,
+        endTime: endTime,
+        time: startTime + '~' + endTime,
+        label: ev.getTitle() || '不開放（社務部行程）',
+        editable: true
+      };
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+function adminAddCalendarEvent_(payload) {
+  const calId = getProp_('CALENDAR_ID');
+  if (!calId) throw new Error('尚未設定共用行事曆（CALENDAR_ID）。');
+  const cal = CalendarApp.getCalendarById(calId);
+  if (!cal) throw new Error('找不到指定的共用 Google 日曆。');
+
+  const dateStr = String(payload.date || '').trim();
+  const startTime = String(payload.startTime || '').trim();
+  const endTime = String(payload.endTime || '').trim();
+  const title = String(payload.title || '不開放（社務部行程）').trim();
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) throw new Error('日期格式錯誤，請使用 YYYY-MM-DD。');
+  if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime)) {
+    throw new Error('時間格式錯誤，請使用 HH:mm。');
+  }
+
+  const start = new Date(dateStr + 'T' + startTime + ':00+08:00');
+  const end = new Date(dateStr + 'T' + endTime + ':00+08:00');
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) {
+    throw new Error('結束時間必須晚於開始時間。');
+  }
+
+  const ev = cal.createEvent(title, start, end, {
+    description: '由社務部管理後台（/admin）手動新增之行事曆時段。'
+  });
+  return { ok: true, eventId: ev.getId() };
+}
+
+function adminDeleteCalendarEvent_(payload) {
+  const calId = getProp_('CALENDAR_ID');
+  if (!calId) throw new Error('尚未設定共用行事曆（CALENDAR_ID）。');
+  const cal = CalendarApp.getCalendarById(calId);
+  if (!cal) throw new Error('找不到指定的共用 Google 日曆。');
+
+  const eventId = String(payload.eventId || '').trim();
+  if (!eventId) throw new Error('缺少日曆事件 ID。');
+
+  const ev = cal.getEventById(eventId);
+  if (!ev) throw new Error('找不到對應的日曆行程，可能已被刪除。');
+  ev.deleteEvent();
+  return { ok: true };
+}
+
 function adminGetDashboard_() {
   const todayStr = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
   const loans = readSheetObjects_(SHEETS.EQUIPMENT_LOANS).map(function (l) {
@@ -1357,6 +1436,7 @@ function adminGetDashboard_() {
     inventory: readSheetObjects_(SHEETS.EQUIPMENT_INVENTORY),
     loans: loans.reverse(),
     consultations: readSheetObjects_(SHEETS.CONSULTATIONS),
+    calendarEvents: getAdminCalendarEvents_(),
     whitelist: readSheetObjects_(SHEETS.WHITELIST),
     admins: readSheetObjects_(SHEETS.ADMIN_WHITELIST),
     clubs: getPublicClubs_(),
