@@ -788,51 +788,110 @@
           </div>
 
           <section class="card">
-            <h3 style="margin-top: 0;">Apps Script 配額狀態與其他平台說明</h3>
-            <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
-              <span class="badge badge-blue">排程觸發器：{{ usageData.appsScript.triggersCount }} / {{ usageData.appsScript.triggersLimit }}</span>
-              <span class="badge badge-blue">今日 UrlFetch 累計：{{ usageData.appsScript.urlFetchToday }} / {{ usageData.appsScript.urlFetchLimit.toLocaleString() }}</span>
-              <span class="badge badge-blue">單次執行上限：6 分鐘／次</span>
-              <span class="badge badge-blue">每日排程總時間上限：90 分鐘／天</span>
-              <span class="badge" :class="usageData.appsScript.pendingDeploy ? 'badge-yellow' : 'badge-green'">
-                {{ usageData.appsScript.pendingDeploy ? '尚有待補發網站更新' : '網站佇列已同步' }}
-              </span>
-              <span v-if="deployCooldownRemain > 0" class="badge badge-yellow">
-                部署冷卻剩餘：{{ deployCooldownRemain }} 秒（結束時間 {{ deployCooldownEndTime }}）
-              </span>
-              <span v-else class="badge badge-green">
-                部署冷卻已結束（可立即同步）
-              </span>
+            <h3 style="margin: 0 0 14px;">Apps Script 配額與各平台上限說明</h3>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 18px;">
+              <div style="padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);">
+                <div style="font-size: 0.78rem; color: var(--muted); margin-bottom: 2px;">排程觸發器</div>
+                <div class="tabular" style="font-weight: 700; font-size: 1rem;">{{ usageData.appsScript.triggersCount }} / {{ usageData.appsScript.triggersLimit }} 個</div>
+                <div style="font-size: 0.76rem; color: var(--muted);">總執行上限 90 分鐘／天</div>
+              </div>
+              <div style="padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);">
+                <div style="font-size: 0.78rem; color: var(--muted); margin-bottom: 2px;">今日 UrlFetch 對外請求</div>
+                <div class="tabular" style="font-weight: 700; font-size: 1rem;">{{ usageData.appsScript.urlFetchToday }} / {{ usageData.appsScript.urlFetchLimit.toLocaleString() }}</div>
+                <div style="font-size: 0.76rem; color: var(--muted);">單次最長 6 分鐘 · 30 並發</div>
+              </div>
+              <div style="padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);">
+                <div style="font-size: 0.78rem; color: var(--muted); margin-bottom: 4px;">網站佇列狀態</div>
+                <span class="badge" :class="usageData.appsScript.pendingDeploy ? 'badge-yellow' : 'badge-green'">
+                  {{ usageData.appsScript.pendingDeploy ? '尚有待補發網站更新' : '網站佇列已同步' }}
+                </span>
+              </div>
+              <div style="padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);">
+                <div style="font-size: 0.78rem; color: var(--muted); margin-bottom: 4px;">部署冷卻狀態</div>
+                <span v-if="deployCooldownRemain > 0" class="badge badge-yellow">
+                  剩餘 {{ deployCooldownRemain }} 秒（{{ deployCooldownEndTime }} 結束）
+                </span>
+                <span v-else class="badge badge-green">
+                  冷卻已結束（可立即同步）
+                </span>
+              </div>
             </div>
-            <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.88rem; color: var(--muted);">
-              <strong style="color: var(--text);">各平台時間／額度上限與無法自動抓取項目之查看方式：</strong>
-              <ul style="margin: 6px 0 0; padding-left: 20px; line-height: 1.75;">
-                <li>
-                  <strong>Google Apps Script 執行上限：</strong>單次執行最長 <strong>6 分鐘／次</strong>；免費 Gmail 帳號每日排程觸發器（Triggers）總執行時間上限 <strong>90 分鐘／天</strong>；同時並發上限 <strong>30 人</strong>。
-                </li>
-                <li>
-                  <strong>GitHub Actions 與同步機制：</strong>公開 Repo 每月執行分鐘數 <strong>免費無上限</strong>（單一 Job 最長 6 小時），GitHub Pages 建議部署頻率上限 <strong>10 次／小時</strong>（故社團資訊與 Notion 公告共用 6 分鐘冷卻鎖定，每次重建會一併打包最新社團資料與 Notion 圖片，避免 Notion 圖片 1 小時後過期破圖）
-                  —
-                  <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/actions" target="_blank" rel="noopener noreferrer">Actions 建置紀錄 ↗</a>
-                </li>
-                <li>
-                  <strong>GitHub Pages 每月流量（上限 100 GB／月）：</strong>請登入 GitHub 後至專案 Pages 設定或帳戶 Billing 用量頁查看
-                  —
-                  <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/settings/pages" target="_blank" rel="noopener noreferrer">Pages 設定 ↗</a>
-                  ／
-                  <a href="https://github.com/settings/billing" target="_blank" rel="noopener noreferrer">GitHub Billing ↗</a>
-                </li>
-                <li>
-                  <strong>Notion 工作區總檔案空間（上限 10 GB）：</strong>請登入 Notion 後至左側選單「Settings → Billing / Plan」檢視目前儲存空間使用量
-                  —
-                  <a href="https://www.notion.so/" target="_blank" rel="noopener noreferrer">開啟 Notion 工作區 ↗</a>
-                </li>
-                <li>
-                  <strong>Google OAuth 權杖授予頻率（上限 10,000 次／日，每日重設）：</strong>請至 Google Cloud Console →「Google Auth Platform → 總覽」查看每日授權次數與流量圖表
-                  —
-                  <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer">前往 Google Auth Platform 總覽 ↗</a>
-                </li>
-              </ul>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>平台／項目</th>
+                    <th>免費額度上限</th>
+                    <th>運作說明與查看方式</th>
+                    <th style="width: 170px;">前往查看</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Google Apps Script</strong></td>
+                    <td>6 分鐘／次<br />90 分鐘／天<br />30 人同時並發</td>
+                    <td style="font-size: 0.85rem; color: var(--muted);">
+                      單次 API 最長執行 6 分鐘；免費帳號排程觸發器每日加總上限 90 分鐘。
+                    </td>
+                    <td style="font-size: 0.82rem; color: var(--muted);">已於上方即時監控</td>
+                  </tr>
+                  <tr>
+                    <td><strong>GitHub Actions</strong></td>
+                    <td>執行時間無上限<br />10 次部署／小時</td>
+                    <td style="font-size: 0.85rem; color: var(--muted);">
+                      公開 Repo 免費分鐘數無上限（單 Job 最長 6 小時）。社團資訊與 Notion 公告共用 6 分鐘冷卻，並於建置時下載 Notion 圖片防過期。
+                    </td>
+                    <td>
+                      <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/actions" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                        Actions 紀錄 ↗
+                      </a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>GitHub Pages 流量</strong></td>
+                    <td>100 GB／月</td>
+                    <td style="font-size: 0.85rem; color: var(--muted);">
+                      無開放 API 讀取，請至 GitHub 專案 Pages 設定或帳號 Billing 檢視。
+                    </td>
+                    <td>
+                      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/settings/pages" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                          Pages ↗
+                        </a>
+                        <a href="https://github.com/settings/billing" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                          Billing ↗
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>Notion 工作區空間</strong></td>
+                    <td>10 GB</td>
+                    <td style="font-size: 0.85rem; color: var(--muted);">
+                      無開放 API 讀取，登入後至左側選單「Settings → Billing / Plan」查看。
+                    </td>
+                    <td>
+                      <a href="https://www.notion.so/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                        開啟 Notion ↗
+                      </a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>Google OAuth 權杖</strong></td>
+                    <td>10,000 次／日<br />（每日重設）</td>
+                    <td style="font-size: 0.85rem; color: var(--muted);">
+                      至 Google Cloud Console →「Google Auth Platform → 總覽」查看授權流量。
+                    </td>
+                    <td>
+                      <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                        Auth 總覽 ↗
+                      </a>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </section>
         </template>
