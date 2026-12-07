@@ -770,7 +770,7 @@
                   <div :style="{ width: Math.max(1, usagePercent(usageData.github.repoSizeMB, usageData.github.repoSoftLimitMB)) + '%', height: '100%', background: usageColor(usagePercent(usageData.github.repoSizeMB, usageData.github.repoSoftLimitMB)) }"></div>
                 </div>
                 <p style="margin: 6px 0 6px; font-size: 0.9rem; color: var(--muted);">
-                  過去 1 小時建置：<strong>{{ usageData.github.buildsLastHour }}</strong> / {{ usageData.github.hourlyBuildLimit }} 次（軟上限）
+                  過去 1 小時建置：<strong>{{ usageData.github.buildsLastHour }}</strong> / {{ usageData.github.hourlyBuildLimit }} 次（軟上限；公開 Repo Actions 分鐘數無上限）
                 </p>
                 <div style="height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
                   <div :style="{ width: usagePercent(usageData.github.buildsLastHour, usageData.github.hourlyBuildLimit) + '%', height: '100%', background: usageColor(usagePercent(usageData.github.buildsLastHour, usageData.github.hourlyBuildLimit)) }"></div>
@@ -792,6 +792,8 @@
             <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
               <span class="badge badge-blue">排程觸發器：{{ usageData.appsScript.triggersCount }} / {{ usageData.appsScript.triggersLimit }}</span>
               <span class="badge badge-blue">今日 UrlFetch 累計：{{ usageData.appsScript.urlFetchToday }} / {{ usageData.appsScript.urlFetchLimit.toLocaleString() }}</span>
+              <span class="badge badge-blue">單次執行上限：6 分鐘／次</span>
+              <span class="badge badge-blue">每日排程總時間上限：90 分鐘／天</span>
               <span class="badge" :class="usageData.appsScript.pendingDeploy ? 'badge-yellow' : 'badge-green'">
                 {{ usageData.appsScript.pendingDeploy ? '尚有待補發網站更新' : '網站佇列已同步' }}
               </span>
@@ -803,8 +805,16 @@
               </span>
             </div>
             <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.88rem; color: var(--muted);">
-              <strong style="color: var(--text);">無法透過 API 自動抓取用量的項目與手動查看方式：</strong>
+              <strong style="color: var(--text);">各平台時間／額度上限與無法自動抓取項目之查看方式：</strong>
               <ul style="margin: 6px 0 0; padding-left: 20px; line-height: 1.75;">
+                <li>
+                  <strong>Google Apps Script 執行上限：</strong>單次執行最長 <strong>6 分鐘／次</strong>；免費 Gmail 帳號每日排程觸發器（Triggers）總執行時間上限 <strong>90 分鐘／天</strong>；同時並發上限 <strong>30 人</strong>。
+                </li>
+                <li>
+                  <strong>GitHub Actions 與同步機制：</strong>公開 Repo 每月執行分鐘數 <strong>免費無上限</strong>（單一 Job 最長 6 小時），GitHub Pages 建議部署頻率上限 <strong>10 次／小時</strong>（故社團資訊與 Notion 公告共用 6 分鐘冷卻鎖定，每次重建會一併打包最新社團資料與 Notion 圖片，避免 Notion 圖片 1 小時後過期破圖）
+                  —
+                  <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/actions" target="_blank" rel="noopener noreferrer">Actions 建置紀錄 ↗</a>
+                </li>
                 <li>
                   <strong>GitHub Pages 每月流量（上限 100 GB／月）：</strong>請登入 GitHub 後至專案 Pages 設定或帳戶 Billing 用量頁查看
                   —
