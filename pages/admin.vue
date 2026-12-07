@@ -38,7 +38,7 @@
     <div
       v-if="busyMessage"
       class="alert alert-info"
-      style="position: sticky; top: 72px; z-index: 40; border-left: 4px solid var(--primary); font-weight: 600;"
+      style="position: sticky; top: 72px; z-index: 40; font-weight: 600;"
     >
       {{ busyMessage }}
     </div>
@@ -661,7 +661,7 @@
 
       <!-- 7. 系統用量與額度監控 + 資料庫手動清理 -->
       <div v-if="tab === 'usage'">
-        <section class="card" style="border-left: 4px solid var(--warning); background: var(--accent-light);">
+        <section class="card" style="background: var(--accent-light); border-color: #ebd9be;">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
             <div>
               <h2 style="margin: 0 0 6px; color: var(--warning); display: flex; align-items: center; gap: 6px;">

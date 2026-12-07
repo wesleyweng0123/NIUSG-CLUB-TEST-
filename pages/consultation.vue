@@ -5,7 +5,7 @@
       <p>提供創社籌備諮詢（免登入）與已登記社團之行政／系統使用諮詢。</p>
     </div>
 
-    <section v-if="consultationNotice" class="card" style="border-left: 4px solid var(--primary); background: var(--primary-light);">
+    <section v-if="consultationNotice" class="card" style="background: var(--primary-light); border-color: #c9d7ea;">
       <div style="font-weight: 700; margin-bottom: 6px; color: var(--primary-dark); display: flex; align-items: center; gap: 6px;">
         <AppIcon name="megaphone" :size="16" />
         <span>社務部諮詢預約公告</span>
