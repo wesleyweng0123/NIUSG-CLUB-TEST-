@@ -767,6 +767,24 @@
 
             <div class="grid-2" style="gap: 24px; align-items: start;">
               <div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px;">
+                  <div style="padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);">
+                    <div style="font-size: 0.76rem; color: var(--muted); margin-bottom: 4px;">網站佇列狀態</div>
+                    <span class="badge" :class="usageData.appsScript.pendingDeploy ? 'badge-yellow' : 'badge-green'">
+                      {{ usageData.appsScript.pendingDeploy ? '尚有待補發網站更新' : '網站佇列已同步' }}
+                    </span>
+                  </div>
+                  <div style="padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);">
+                    <div style="font-size: 0.76rem; color: var(--muted); margin-bottom: 4px;">部署冷卻狀態（6 分鐘鎖定）</div>
+                    <span v-if="deployCooldownRemain > 0" class="badge badge-yellow">
+                      剩餘 {{ deployCooldownRemain }} 秒（{{ deployCooldownEndTime }} 結束）
+                    </span>
+                    <span v-else class="badge badge-green">
+                      冷卻已結束（可立即同步）
+                    </span>
+                  </div>
+                </div>
+
                 <template v-if="usageData.github.ok">
                   <p style="margin: 0 0 6px; font-size: 0.9rem; color: var(--muted);">
                     Repo 體積：<strong>{{ usageData.github.repoSizeMB }} MB</strong> / 1,024 MB（建議 ≤ 1 GB，硬上限 5 GB）
@@ -816,7 +834,7 @@
           <section class="card">
             <h3 style="margin: 0 0 14px;">Apps Script 配額與其他平台說明</h3>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 18px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 18px;">
               <div style="padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);">
                 <div style="font-size: 0.78rem; color: var(--muted); margin-bottom: 2px;">排程觸發器</div>
                 <div class="tabular" style="font-weight: 700; font-size: 1rem;">{{ usageData.appsScript.triggersCount }} / {{ usageData.appsScript.triggersLimit }} 個</div>
@@ -826,21 +844,6 @@
                 <div style="font-size: 0.78rem; color: var(--muted); margin-bottom: 2px;">今日 UrlFetch 對外請求</div>
                 <div class="tabular" style="font-weight: 700; font-size: 1rem;">{{ usageData.appsScript.urlFetchToday }} / {{ usageData.appsScript.urlFetchLimit.toLocaleString() }}</div>
                 <div style="font-size: 0.76rem; color: var(--muted);">單次最長 6 分鐘 · 30 並發</div>
-              </div>
-              <div style="padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);">
-                <div style="font-size: 0.78rem; color: var(--muted); margin-bottom: 4px;">網站佇列狀態</div>
-                <span class="badge" :class="usageData.appsScript.pendingDeploy ? 'badge-yellow' : 'badge-green'">
-                  {{ usageData.appsScript.pendingDeploy ? '尚有待補發網站更新' : '網站佇列已同步' }}
-                </span>
-              </div>
-              <div style="padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);">
-                <div style="font-size: 0.78rem; color: var(--muted); margin-bottom: 4px;">部署冷卻狀態</div>
-                <span v-if="deployCooldownRemain > 0" class="badge badge-yellow">
-                  剩餘 {{ deployCooldownRemain }} 秒（{{ deployCooldownEndTime }} 結束）
-                </span>
-                <span v-else class="badge badge-green">
-                  冷卻已結束（可立即同步）
-                </span>
               </div>
             </div>
 
