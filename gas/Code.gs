@@ -1405,20 +1405,12 @@ function adminAddCalendarEvent_(payload) {
     throw new Error('結束時間必須晚於開始時間。');
   }
 
-  const ev = cal.createEvent(title, start, end, {
+  cal.createEvent(title, start, end, {
     description: '由社務部管理後台（/admin）手動新增之行事曆時段。'
   });
   return {
     ok: true,
-    event: {
-      id: ev.getId(),
-      date: dateStr,
-      startTime: startTime,
-      endTime: endTime,
-      time: startTime + '~' + endTime,
-      label: title,
-      editable: true
-    }
+    calendarEvents: getAdminCalendarEvents_()
   };
 }
 
@@ -1470,24 +1462,15 @@ function adminAddCalendarEventsBatch_(payload) {
     throw new Error('單次批次新增上限為 60 筆，請縮短日期區間或減少星期數。');
   }
 
-  const createdEvents = targetDates.map(function (dateStr) {
+  targetDates.forEach(function (dateStr) {
     const start = new Date(dateStr + 'T' + startTime + ':00+08:00');
     const end = new Date(dateStr + 'T' + endTime + ':00+08:00');
-    const ev = cal.createEvent(title, start, end, {
+    cal.createEvent(title, start, end, {
       description: '由社務部管理後台（/admin）批次新增之行事曆時段。'
     });
-    return {
-      id: ev.getId(),
-      date: dateStr,
-      startTime: startTime,
-      endTime: endTime,
-      time: startTime + '~' + endTime,
-      label: title,
-      editable: true
-    };
   });
 
-  return { ok: true, count: createdEvents.length, events: createdEvents };
+  return { ok: true, count: targetDates.length, calendarEvents: getAdminCalendarEvents_() };
 }
 
 function adminDeleteCalendarEvent_(payload) {
@@ -1502,7 +1485,7 @@ function adminDeleteCalendarEvent_(payload) {
   const ev = cal.getEventById(eventId);
   if (!ev) throw new Error('找不到對應的日曆行程，可能已被刪除。');
   ev.deleteEvent();
-  return { ok: true, deletedId: eventId };
+  return { ok: true, calendarEvents: getAdminCalendarEvents_() };
 }
 
 function adminGetDashboard_() {

@@ -1509,10 +1509,12 @@ async function deleteClubEventAdmin(event_id: string) {
 }
 
 async function addCalendarEvent(payload: { date: string; startTime: string; endTime: string; title: string }) {
-  await runAdminAction('cal', '正在新增日曆行程', async () => {
-    const res = await callGas<{ ok: boolean; event?: any }>('adminAddCalendarEvent', payload)
-    if (res?.event) {
-      data.calendarEvents = [...(data.calendarEvents || []), res.event]
+  await runAdminAction('cal', '正在新增日曆行程並覆核最新日曆', async () => {
+    const res = await callGas<{ ok: boolean; calendarEvents?: any[] }>('adminAddCalendarEvent', payload)
+    if (Array.isArray(res?.calendarEvents)) {
+      data.calendarEvents = res.calendarEvents
+    } else {
+      await loadDashboard()
     }
     toast.value = `已新增 ${payload.date} ${payload.startTime}~${payload.endTime} 行事曆行程`
   })
@@ -1526,10 +1528,12 @@ async function addCalendarEventsBatch(payload: {
   endTime: string
   title: string
 }) {
-  await runAdminAction('cal', '正在批次新增多筆日曆行程', async () => {
-    const res = await callGas<{ ok: boolean; count: number; events?: any[] }>('adminAddCalendarEventsBatch', payload)
-    if (Array.isArray(res?.events) && res.events.length > 0) {
-      data.calendarEvents = [...(data.calendarEvents || []), ...res.events]
+  await runAdminAction('cal', '正在批次新增日曆行程並覆核最新日曆', async () => {
+    const res = await callGas<{ ok: boolean; count: number; calendarEvents?: any[] }>('adminAddCalendarEventsBatch', payload)
+    if (Array.isArray(res?.calendarEvents)) {
+      data.calendarEvents = res.calendarEvents
+    } else {
+      await loadDashboard()
     }
     toast.value = `已一次建立 ${res?.count || 0} 筆不開放／行事曆行程（${payload.startTime}~${payload.endTime}）`
   })
@@ -1537,9 +1541,13 @@ async function addCalendarEventsBatch(payload: {
 
 async function deleteCalendarEvent(eventId: string) {
   if (!confirm('確定從共用 Google 日曆刪除此筆行程？')) return
-  await runAdminAction('cal', '正在刪除日曆行程', async () => {
-    await callGas('adminDeleteCalendarEvent', { eventId })
-    data.calendarEvents = (data.calendarEvents || []).filter((ev: any) => ev.id !== eventId)
+  await runAdminAction('cal', '正在刪除日曆行程並覆核最新日曆', async () => {
+    const res = await callGas<{ ok: boolean; calendarEvents?: any[] }>('adminDeleteCalendarEvent', { eventId })
+    if (Array.isArray(res?.calendarEvents)) {
+      data.calendarEvents = res.calendarEvents
+    } else {
+      await loadDashboard()
+    }
     toast.value = '已從共用 Google 日曆刪除該行程'
   })
 }
