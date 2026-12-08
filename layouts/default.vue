@@ -9,7 +9,7 @@
             type="button"
             class="btn btn-outline btn-sm portal-mobile-btn"
             aria-label="開啟功能選單"
-            @click="mobileMenuOpen = !mobileMenuOpen"
+            @click="togglePortalSidebar"
           >
             <AppIcon name="menu" :size="16" />
           </button>
@@ -19,27 +19,36 @@
           </NuxtLink>
         </div>
 
-        <nav class="nav-links">
-          <NuxtLink to="/announcements" class="nav-link">公告與核銷</NuxtLink>
-          <NuxtLink to="/bulletin" class="nav-link">公開公布欄</NuxtLink>
-          <NuxtLink to="/clubs" class="nav-link">社團與活動</NuxtLink>
-          <NuxtLink to="/accounts" class="nav-link">帳號申請</NuxtLink>
-          <NuxtLink to="/consultation" class="nav-link">諮詢預約</NuxtLink>
-          <NuxtLink v-if="isClub" to="/club/manage" class="nav-link" :class="{ active: route.path.startsWith('/club') }">社團專區</NuxtLink>
-          <NuxtLink v-if="isAdmin" to="/admin" class="nav-link nav-link-admin">管理後台</NuxtLink>
+        <nav class="nav-links" :class="{ 'mobile-open': topNavOpen }">
+          <NuxtLink to="/announcements" class="nav-link" @click="topNavOpen = false">公告與核銷</NuxtLink>
+          <NuxtLink to="/bulletin" class="nav-link" @click="topNavOpen = false">公開公布欄</NuxtLink>
+          <NuxtLink to="/clubs" class="nav-link" @click="topNavOpen = false">社團與活動</NuxtLink>
+          <NuxtLink to="/accounts" class="nav-link" @click="topNavOpen = false">帳號申請</NuxtLink>
+          <NuxtLink to="/consultation" class="nav-link" @click="topNavOpen = false">諮詢預約</NuxtLink>
+          <NuxtLink v-if="isClub" to="/club/manage" class="nav-link" :class="{ active: route.path.startsWith('/club') }" @click="topNavOpen = false">社團專區</NuxtLink>
+          <NuxtLink v-if="isAdmin" to="/admin" class="nav-link nav-link-admin" @click="topNavOpen = false">管理後台</NuxtLink>
         </nav>
 
-        <div style="display: flex; align-items: center; gap: 10px; margin-left: auto;">
+        <div class="navbar-user">
           <template v-if="loading">
             <span class="badge">驗證中...</span>
           </template>
           <template v-else-if="isLoggedIn && user && (user.club || user.isAdmin)">
-            <span class="badge badge-blue">
+            <span class="badge badge-blue user-club-badge" :title="user.club ? user.club.club_name : '社務部管理員'">
               {{ user.club ? user.club.club_name : '社務部管理員' }}
             </span>
             <button class="btn btn-outline btn-sm" @click="logout">登出</button>
           </template>
           <button v-else type="button" class="btn btn-sm" @click="openLoginModal">登入</button>
+          <button
+            type="button"
+            class="btn btn-outline btn-sm nav-mobile-toggle"
+            aria-label="切換主選單"
+            :aria-expanded="topNavOpen"
+            @click="toggleTopNav"
+          >
+            <AppIcon :name="topNavOpen ? 'x' : 'menu'" :size="16" />
+          </button>
         </div>
       </div>
     </header>
@@ -227,8 +236,20 @@ const gisBtnRef = ref<HTMLElement | null>(null)
 const loginModalOpen = ref(false)
 const sidebarCollapsed = ref(false)
 const mobileMenuOpen = ref(false)
+const topNavOpen = ref(false)
+
+function toggleTopNav() {
+  topNavOpen.value = !topNavOpen.value
+  if (topNavOpen.value) mobileMenuOpen.value = false
+}
+
+function togglePortalSidebar() {
+  mobileMenuOpen.value = !mobileMenuOpen.value
+  if (mobileMenuOpen.value) topNavOpen.value = false
+}
 
 function openLoginModal() {
+  topNavOpen.value = false
   authError.value = ''
   loginModalOpen.value = true
   nextTick(() => renderGoogleButton(gisBtnRef.value))
@@ -263,6 +284,11 @@ function isAdminNavActive(tabName: string) {
 
 onMounted(async () => {
   await verifySession()
+})
+
+watch(() => route.fullPath, () => {
+  topNavOpen.value = false
+  mobileMenuOpen.value = false
 })
 
 watch(isLoggedIn, (loggedIn) => {

@@ -49,7 +49,7 @@
               <button type="button" class="btn btn-outline btn-sm" @click="addRow">+ 新增一筆明細</button>
             </div>
 
-            <div v-for="(item, idx) in form.budget_items" :key="idx" style="display: grid; grid-template-columns: 2fr 1fr 0.8fr 1.5fr auto; gap: 8px; margin-bottom: 8px; align-items: center;">
+            <div v-for="(item, idx) in form.budget_items" :key="idx" class="budget-row">
               <input v-model="item.name" type="text" required placeholder="項目名稱（如：場地佈置）" />
               <input v-model.number="item.unit_price" type="number" min="0" required placeholder="單價" />
               <input v-model.number="item.qty" type="number" min="1" required placeholder="數量" />

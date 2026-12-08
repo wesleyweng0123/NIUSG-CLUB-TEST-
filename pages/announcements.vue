@@ -186,5 +186,15 @@ onMounted(async () => {
 .ann-title {
   font-weight: 500;
   line-height: 1.5;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .ann-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .ann-title {
+    flex: 1 1 100%;
+  }
 }
 </style>

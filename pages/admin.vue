@@ -4,7 +4,7 @@
       <div>
         <h1 style="margin: 0;">社務部管理後台</h1>
       </div>
-      <div v-if="isAdmin" style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
+      <div v-if="isAdmin" class="admin-header-actions">
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           <button class="btn btn-outline btn-sm" :disabled="!!busyMap['refresh']" @click="loadDashboard">
             <AppIcon name="refresh" :size="14" />
@@ -132,14 +132,14 @@
         <section v-else class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
             <h2 style="margin: 0;">歷史申請紀錄查詢</h2>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 260px; justify-content: flex-end;">
               <input
                 v-model="accountSearch"
                 type="text"
                 placeholder="搜尋社團、Email、申請人或單號..."
-                style="width: 240px;"
+                class="toolbar-input"
               />
-              <select v-model="accountStatusFilter" style="width: 140px;">
+              <select v-model="accountStatusFilter" class="toolbar-select">
                 <option value="all">全部狀態</option>
                 <option value="approved">已核准 (approved)</option>
                 <option value="rejected">已駁回 (rejected)</option>
@@ -292,7 +292,7 @@
 
           <div style="border-top: 1px solid var(--border); padding-top: 14px;">
             <strong>新增器材項目</strong>
-            <div style="display: grid; grid-template-columns: 1.5fr 0.8fr 1.5fr auto; gap: 8px; margin-top: 8px;">
+            <div class="admin-inline-form" style="margin-top: 8px;">
               <input v-model="newEquip.name" type="text" placeholder="器材名稱（例如：折疊椅）" />
               <input v-model.number="newEquip.total_qty" type="number" min="1" placeholder="數量" />
               <input v-model="newEquip.note" type="text" placeholder="備註" />
@@ -404,7 +404,7 @@
                 <AppIcon name="plus" :size="14" />
                 <span>新增</span>
               </button>
-              <select v-model="clubCategoryFilter" style="width: auto; min-width: 140px;">
+              <select v-model="clubCategoryFilter" class="toolbar-select">
                 <option value="all">分類檢視：全部</option>
                 <option v-for="cat in clubCategories" :key="cat" :value="cat">{{ cat }}</option>
               </select>
@@ -413,12 +413,13 @@
                 <span>清除過濾條件</span>
               </button>
             </div>
-            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1 1 240px; justify-content: flex-end;">
               <input
                 v-model="clubSearch"
                 type="text"
                 placeholder="搜尋社團名稱"
-                style="width: 220px; border-radius: 999px;"
+                class="toolbar-input"
+                style="border-radius: 999px;"
               />
               <button class="btn btn-success btn-sm" :disabled="!!busyMap['deploy']" @click="deployClubChanges">
                 <AppIcon name="upload" :size="14" />
@@ -602,7 +603,7 @@
           <p style="font-size: 0.88rem; color: var(--muted); margin-top: 0;">
             新增後該 Google 帳號即可直接登入本系統並存取 <code>/admin</code> 管理後台（無須手動編輯試算表）。
           </p>
-          <form @submit.prevent="addAdmin" style="display: grid; grid-template-columns: 1.4fr 1fr 0.8fr auto; gap: 10px; align-items: end;">
+          <form @submit.prevent="addAdmin" class="admin-inline-form-4">
             <div class="form-group" style="margin: 0;">
               <label>Google Email *</label>
               <input v-model="newAdmin.email" type="email" required placeholder="例如：cadre@ems.niu.edu.tw" />

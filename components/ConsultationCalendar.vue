@@ -78,7 +78,7 @@
 
       <form
         v-if="adminMode"
-        style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-strong); display: grid; grid-template-columns: 0.9fr 0.9fr 1.6fr auto; gap: 8px; align-items: end;"
+        class="cal-admin-form"
         @submit.prevent="submitNewEvent"
       >
         <div class="form-group" style="margin: 0;">
@@ -318,5 +318,44 @@ const selectedEvents = computed(() => {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
+}
+.cal-admin-form {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-strong);
+  display: grid;
+  grid-template-columns: 0.9fr 0.9fr 1.6fr auto;
+  gap: 8px;
+  align-items: end;
+}
+@media (max-width: 640px) {
+  .cal-header {
+    gap: 8px;
+  }
+  .cal-cell {
+    min-height: 58px;
+    padding: 3px;
+  }
+  .cal-day-num {
+    font-size: 0.74rem;
+    margin-bottom: 2px;
+  }
+  .cal-tag {
+    font-size: 0.65rem;
+    padding: 1px 3px;
+  }
+  .cal-detail {
+    padding: 10px;
+  }
+  .cal-admin-form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cal-admin-form > :nth-child(3),
+  .cal-admin-form > :nth-child(4) {
+    grid-column: 1 / -1;
+  }
+  .cal-admin-form > :nth-child(4) {
+    width: 100%;
+  }
 }
 </style>

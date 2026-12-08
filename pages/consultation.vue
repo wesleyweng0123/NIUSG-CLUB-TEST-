@@ -78,7 +78,7 @@
           <div
             v-for="(slot, idx) in slots"
             :key="idx"
-            style="display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; margin-bottom: 8px; align-items: center;"
+            class="form-grid-slot"
           >
             <input
               v-model="slot.date"

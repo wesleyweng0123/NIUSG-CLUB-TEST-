@@ -21,11 +21,11 @@
       <section class="card">
         <h2 style="margin-top: 0;">1. 查詢指定日期區間可借數量</h2>
         <div style="display: flex; gap: 12px; align-items: end; flex-wrap: wrap;">
-          <div class="form-group" style="margin: 0; min-width: 180px;">
+          <div class="form-group" style="margin: 0; flex: 1 1 160px; min-width: 0;">
             <label>借出日期</label>
             <input v-model="query.startDate" type="date" />
           </div>
-          <div class="form-group" style="margin: 0; min-width: 180px;">
+          <div class="form-group" style="margin: 0; flex: 1 1 160px; min-width: 0;">
             <label>預計歸還日期</label>
             <input v-model="query.endDate" type="date" />
           </div>

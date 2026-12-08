@@ -9,7 +9,7 @@
       <div v-if="folderId">
         <iframe
           :src="`https://drive.google.com/embeddedfolderview?id=${folderId}#list`"
-          style="width: 100%; height: 620px; border: 0;"
+          style="width: 100%; height: clamp(420px, 70vh, 640px); border: 0;"
         ></iframe>
       </div>
       <div v-else class="alert alert-info">
