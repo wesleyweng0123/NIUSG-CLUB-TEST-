@@ -363,6 +363,9 @@ function doPost(e) {
       case 'adminAddCalendarEvent':
         requireAdmin();
         return jsonOut_(adminAddCalendarEvent_(payload));
+      case 'adminAddCalendarEventsBatch':
+        requireAdmin();
+        return jsonOut_(adminAddCalendarEventsBatch_(payload));
       case 'adminDeleteCalendarEvent':
         requireAdmin();
         return jsonOut_(adminDeleteCalendarEvent_(payload));
@@ -1358,7 +1361,7 @@ function getAdminCalendarEvents_() {
     if (!cal) return [];
     const now = Date.now();
     const start = new Date(now - 30 * 24 * 60 * 60 * 1000);
-    const end = new Date(now + 90 * 24 * 60 * 60 * 1000);
+    const end = new Date(now + 120 * 24 * 60 * 60 * 1000);
     return cal.getEvents(start, end).map(function (ev) {
       const st = ev.getStartTime();
       const et = ev.getEndTime();
@@ -1405,7 +1408,86 @@ function adminAddCalendarEvent_(payload) {
   const ev = cal.createEvent(title, start, end, {
     description: '由社務部管理後台（/admin）手動新增之行事曆時段。'
   });
-  return { ok: true, eventId: ev.getId() };
+  return {
+    ok: true,
+    event: {
+      id: ev.getId(),
+      date: dateStr,
+      startTime: startTime,
+      endTime: endTime,
+      time: startTime + '~' + endTime,
+      label: title,
+      editable: true
+    }
+  };
+}
+
+function adminAddCalendarEventsBatch_(payload) {
+  const calId = getProp_('CALENDAR_ID');
+  if (!calId) throw new Error('尚未設定共用行事曆（CALENDAR_ID）。');
+  const cal = CalendarApp.getCalendarById(calId);
+  if (!cal) throw new Error('找不到指定的共用 Google 日曆。');
+
+  const startDate = String(payload.startDate || '').trim();
+  const endDate = String(payload.endDate || '').trim();
+  const startTime = String(payload.startTime || '').trim();
+  const endTime = String(payload.endTime || '').trim();
+  const title = String(payload.title || '不開放（社務部行程）').trim();
+  const weekdays = Array.isArray(payload.weekdays)
+    ? payload.weekdays.map(function (n) { return Number(n); }).filter(function (n) { return n >= 0 && n <= 6; })
+    : [];
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    throw new Error('日期格式錯誤，請使用 YYYY-MM-DD。');
+  }
+  if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime)) {
+    throw new Error('時間格式錯誤，請使用 HH:mm。');
+  }
+  if (endTime <= startTime) {
+    throw new Error('結束時間必須晚於開始時間。');
+  }
+
+  const startMs = Date.parse(startDate + 'T00:00:00Z');
+  const endMs = Date.parse(endDate + 'T00:00:00Z');
+  if (isNaN(startMs) || isNaN(endMs) || endMs < startMs) {
+    throw new Error('結束日期不可早於起始日期。');
+  }
+  if ((endMs - startMs) / 86400000 > 120) {
+    throw new Error('日期區間跨度上限為 120 天。');
+  }
+
+  const targetDates = [];
+  for (let ms = startMs; ms <= endMs; ms += 86400000) {
+    const d = new Date(ms);
+    if (weekdays.length === 0 || weekdays.indexOf(d.getUTCDay()) !== -1) {
+      targetDates.push(d.toISOString().slice(0, 10));
+    }
+  }
+  if (targetDates.length === 0) {
+    throw new Error('所選日期區間與星期條件沒有符合的日期。');
+  }
+  if (targetDates.length > 60) {
+    throw new Error('單次批次新增上限為 60 筆，請縮短日期區間或減少星期數。');
+  }
+
+  const createdEvents = targetDates.map(function (dateStr) {
+    const start = new Date(dateStr + 'T' + startTime + ':00+08:00');
+    const end = new Date(dateStr + 'T' + endTime + ':00+08:00');
+    const ev = cal.createEvent(title, start, end, {
+      description: '由社務部管理後台（/admin）批次新增之行事曆時段。'
+    });
+    return {
+      id: ev.getId(),
+      date: dateStr,
+      startTime: startTime,
+      endTime: endTime,
+      time: startTime + '~' + endTime,
+      label: title,
+      editable: true
+    };
+  });
+
+  return { ok: true, count: createdEvents.length, events: createdEvents };
 }
 
 function adminDeleteCalendarEvent_(payload) {
@@ -1420,7 +1502,7 @@ function adminDeleteCalendarEvent_(payload) {
   const ev = cal.getEventById(eventId);
   if (!ev) throw new Error('找不到對應的日曆行程，可能已被刪除。');
   ev.deleteEvent();
-  return { ok: true };
+  return { ok: true, deletedId: eventId };
 }
 
 function adminGetDashboard_() {

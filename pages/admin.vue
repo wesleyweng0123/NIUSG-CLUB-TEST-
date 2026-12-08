@@ -338,6 +338,7 @@
             :admin-mode="true"
             :busy="!!busyMap['cal']"
             @add-event="addCalendarEvent"
+            @add-batch-events="addCalendarEventsBatch"
             @delete-event="deleteCalendarEvent"
           />
         </section>
@@ -1509,9 +1510,28 @@ async function deleteClubEventAdmin(event_id: string) {
 
 async function addCalendarEvent(payload: { date: string; startTime: string; endTime: string; title: string }) {
   await runAdminAction('cal', '正在新增日曆行程', async () => {
-    await callGas('adminAddCalendarEvent', payload)
+    const res = await callGas<{ ok: boolean; event?: any }>('adminAddCalendarEvent', payload)
+    if (res?.event) {
+      data.calendarEvents = [...(data.calendarEvents || []), res.event]
+    }
     toast.value = `已新增 ${payload.date} ${payload.startTime}~${payload.endTime} 行事曆行程`
-    await loadDashboard()
+  })
+}
+
+async function addCalendarEventsBatch(payload: {
+  startDate: string
+  endDate: string
+  weekdays: number[]
+  startTime: string
+  endTime: string
+  title: string
+}) {
+  await runAdminAction('cal', '正在批次新增多筆日曆行程', async () => {
+    const res = await callGas<{ ok: boolean; count: number; events?: any[] }>('adminAddCalendarEventsBatch', payload)
+    if (Array.isArray(res?.events) && res.events.length > 0) {
+      data.calendarEvents = [...(data.calendarEvents || []), ...res.events]
+    }
+    toast.value = `已一次建立 ${res?.count || 0} 筆不開放／行事曆行程（${payload.startTime}~${payload.endTime}）`
   })
 }
 
@@ -1519,8 +1539,8 @@ async function deleteCalendarEvent(eventId: string) {
   if (!confirm('確定從共用 Google 日曆刪除此筆行程？')) return
   await runAdminAction('cal', '正在刪除日曆行程', async () => {
     await callGas('adminDeleteCalendarEvent', { eventId })
+    data.calendarEvents = (data.calendarEvents || []).filter((ev: any) => ev.id !== eventId)
     toast.value = '已從共用 Google 日曆刪除該行程'
-    await loadDashboard()
   })
 }
 

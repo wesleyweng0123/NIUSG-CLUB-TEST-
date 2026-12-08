@@ -76,37 +76,128 @@
         </li>
       </ul>
 
-      <form
-        v-if="adminMode"
-        class="cal-admin-form"
-        @submit.prevent="submitNewEvent"
-      >
-        <div class="form-group" style="margin: 0;">
-          <label style="font-size: 0.8rem;">開始時間</label>
-          <select v-model="newEvent.startTime" :disabled="busy">
-            <option v-for="h in hourOptions.slice(0, -1)" :key="h" :value="h">{{ h }}</option>
-          </select>
+      <div v-if="adminMode" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-strong);">
+        <div style="display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap;">
+          <button
+            type="button"
+            class="btn btn-sm"
+            :class="scheduleMode === 'single' ? '' : 'btn-outline'"
+            @click="scheduleMode = 'single'"
+          >
+            單日新增
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            :class="scheduleMode === 'batch' ? '' : 'btn-outline'"
+            @click="scheduleMode = 'batch'"
+          >
+            區間／週期批次新增
+          </button>
         </div>
-        <div class="form-group" style="margin: 0;">
-          <label style="font-size: 0.8rem;">結束時間</label>
-          <select v-model="newEvent.endTime" :disabled="busy">
-            <option v-for="h in endHourOptions" :key="h" :value="h">{{ h }}</option>
-          </select>
-        </div>
-        <div class="form-group" style="margin: 0;">
-          <label style="font-size: 0.8rem;">行程名稱／不開放原因</label>
-          <input
-            v-model="newEvent.title"
-            type="text"
-            required
-            placeholder="例如：不開放（社務部例會）"
-            :disabled="busy"
-          />
-        </div>
-        <button type="submit" class="btn btn-sm" style="height: 37px;" :disabled="busy">
-          {{ busy ? '處理中...' : '＋ 新增至日曆' }}
-        </button>
-      </form>
+
+        <form
+          v-if="scheduleMode === 'single'"
+          class="cal-admin-form"
+          @submit.prevent="submitNewEvent"
+        >
+          <div class="form-group" style="margin: 0;">
+            <label style="font-size: 0.8rem;">開始時間</label>
+            <select v-model="newEvent.startTime" :disabled="busy">
+              <option v-for="h in hourOptions.slice(0, -1)" :key="h" :value="h">{{ h }}</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin: 0;">
+            <label style="font-size: 0.8rem;">結束時間</label>
+            <select v-model="newEvent.endTime" :disabled="busy">
+              <option v-for="h in endHourOptions" :key="h" :value="h">{{ h }}</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin: 0;">
+            <label style="font-size: 0.8rem;">行程名稱／不開放原因</label>
+            <input
+              v-model="newEvent.title"
+              type="text"
+              required
+              placeholder="例如：不開放（社務部例會）"
+              :disabled="busy"
+            />
+          </div>
+          <button type="submit" class="btn btn-sm" style="height: 37px;" :disabled="busy">
+            {{ busy ? '處理中...' : '＋ 新增至日曆' }}
+          </button>
+        </form>
+
+        <form v-else class="cal-batch-form" @submit.prevent="submitBatchEvents">
+          <div class="cal-batch-grid">
+            <div class="form-group" style="margin: 0;">
+              <label style="font-size: 0.8rem;">起始日期</label>
+              <input v-model="batchForm.startDate" type="date" required :disabled="busy" />
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label style="font-size: 0.8rem;">結束日期</label>
+              <input v-model="batchForm.endDate" type="date" required :disabled="busy" />
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label style="font-size: 0.8rem;">開始時間</label>
+              <select v-model="batchForm.startTime" :disabled="busy">
+                <option v-for="h in hourOptions.slice(0, -1)" :key="h" :value="h">{{ h }}</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label style="font-size: 0.8rem;">結束時間</label>
+              <select v-model="batchForm.endTime" :disabled="busy">
+                <option v-for="h in batchEndHourOptions" :key="h" :value="h">{{ h }}</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin: 10px 0;">
+            <div style="font-size: 0.8rem; font-weight: 600; margin-bottom: 5px;">
+              重複星期（不勾選代表區間內每日皆新增）：
+            </div>
+            <div class="cal-weekday-checks">
+              <label v-for="(lbl, dow) in ['日', '一', '二', '三', '四', '五', '六']" :key="dow" class="cal-wday-chip">
+                <input v-model="batchForm.weekdays" type="checkbox" :value="dow" :disabled="busy" />
+                <span>星期{{ lbl }}</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="cal-batch-submit-row">
+            <div class="form-group" style="margin: 0; flex: 1 1 220px;">
+              <label style="font-size: 0.8rem;">行程名稱／不開放原因</label>
+              <input
+                v-model="batchForm.title"
+                type="text"
+                required
+                placeholder="例如：不開放（社務部例會）"
+                :disabled="busy"
+              />
+            </div>
+            <button
+              type="submit"
+              class="btn btn-sm"
+              style="height: 37px;"
+              :disabled="busy || batchCount <= 0 || batchCount > 60"
+            >
+              {{ busy ? '批次建立中...' : `＋ 批次新增 ${batchCount} 筆至日曆` }}
+            </button>
+          </div>
+
+          <div style="margin-top: 6px; font-size: 0.8rem;" :style="{ color: batchCount > 60 ? 'var(--danger)' : 'var(--muted)' }">
+            <template v-if="batchCount > 60">
+              目前符合 {{ batchCount }} 天，超過單次上限 60 筆，請縮短區間或減少星期勾選。
+            </template>
+            <template v-else-if="batchCount <= 0">
+              請確認起始與結束日期（跨度上限 120 天，單次最多 60 筆）。
+            </template>
+            <template v-else>
+              將一次建立 {{ batchCount }} 筆（{{ batchForm.startTime }}～{{ batchForm.endTime }}），單次最多 60 筆。
+            </template>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 </template>
@@ -132,8 +223,13 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'add-event', payload: { date: string; startTime: string; endTime: string; title: string }): void
+  (e: 'add-batch-events', payload: { startDate: string; endDate: string; weekdays: number[]; startTime: string; endTime: string; title: string }): void
   (e: 'delete-event', eventId: string): void
 }>()
+
+const now = new Date()
+const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+const scheduleMode = ref<'single' | 'batch'>('single')
 
 const hourOptions = Array.from({ length: 13 }, (_, i) => `${String(10 + i).padStart(2, '0')}:00`)
 const newEvent = reactive({
@@ -141,9 +237,20 @@ const newEvent = reactive({
   endTime: '13:00',
   title: '不開放（社務部行程）'
 })
+const batchForm = reactive({
+  startDate: todayStr,
+  endDate: todayStr,
+  weekdays: [] as number[],
+  startTime: '12:00',
+  endTime: '13:00',
+  title: '不開放（社務部行程）'
+})
 
 const endHourOptions = computed(() =>
   hourOptions.filter((h) => h > newEvent.startTime)
+)
+const batchEndHourOptions = computed(() =>
+  hourOptions.filter((h) => h > batchForm.startTime)
 )
 
 watch(
@@ -156,6 +263,32 @@ watch(
   }
 )
 
+watch(
+  () => batchForm.startTime,
+  (val) => {
+    if (batchForm.endTime <= val) {
+      const next = batchEndHourOptions.value[0]
+      if (next) batchForm.endTime = next
+    }
+  }
+)
+
+const batchCount = computed(() => {
+  if (!batchForm.startDate || !batchForm.endDate) return 0
+  const sMs = Date.parse(`${batchForm.startDate}T00:00:00Z`)
+  const eMs = Date.parse(`${batchForm.endDate}T00:00:00Z`)
+  if (Number.isNaN(sMs) || Number.isNaN(eMs) || eMs < sMs) return 0
+  if ((eMs - sMs) / 86400000 > 120) return 999
+  let count = 0
+  for (let ms = sMs; ms <= eMs; ms += 86400000) {
+    const dow = new Date(ms).getUTCDay()
+    if (batchForm.weekdays.length === 0 || batchForm.weekdays.includes(dow)) {
+      count++
+    }
+  }
+  return count
+})
+
 function submitNewEvent() {
   if (!selectedDate.value || props.busy) return
   emit('add-event', {
@@ -166,8 +299,18 @@ function submitNewEvent() {
   })
 }
 
-const now = new Date()
-const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+function submitBatchEvents() {
+  if (props.busy || batchCount.value <= 0 || batchCount.value > 60) return
+  emit('add-batch-events', {
+    startDate: batchForm.startDate,
+    endDate: batchForm.endDate,
+    weekdays: [...batchForm.weekdays],
+    startTime: batchForm.startTime,
+    endTime: batchForm.endTime,
+    title: batchForm.title.trim() || '不開放（社務部行程）'
+  })
+}
+
 const viewYear = ref(now.getFullYear())
 const viewMonth = ref(now.getMonth())
 const selectedDate = ref(todayStr)
@@ -320,13 +463,37 @@ const selectedEvents = computed(() => {
   border-radius: 8px;
 }
 .cal-admin-form {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px dashed var(--border-strong);
   display: grid;
   grid-template-columns: 0.9fr 0.9fr 1.6fr auto;
   gap: 8px;
   align-items: end;
+}
+.cal-batch-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.cal-weekday-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cal-wday-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.cal-batch-submit-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  flex-wrap: wrap;
 }
 @media (max-width: 640px) {
   .cal-header {
@@ -347,14 +514,16 @@ const selectedEvents = computed(() => {
   .cal-detail {
     padding: 10px;
   }
-  .cal-admin-form {
+  .cal-admin-form,
+  .cal-batch-grid {
     grid-template-columns: 1fr 1fr;
   }
   .cal-admin-form > :nth-child(3),
   .cal-admin-form > :nth-child(4) {
     grid-column: 1 / -1;
   }
-  .cal-admin-form > :nth-child(4) {
+  .cal-admin-form > :nth-child(4),
+  .cal-batch-submit-row > button {
     width: 100%;
   }
 }
