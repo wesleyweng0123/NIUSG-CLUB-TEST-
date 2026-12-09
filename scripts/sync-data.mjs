@@ -70,6 +70,112 @@ function richTextToPlain(richTextArr) {
   return richTextArr.map((t) => t?.plain_text || '').join('')
 }
 
+function normalizeNotionUuid(raw) {
+  const s = String(raw || '').replace(/-/g, '').toLowerCase()
+  const m = s.match(/[0-9a-f]{32}/)
+  return m ? m[0] : ''
+}
+
+function sanitizeSafeUrl(raw) {
+  const s = String(raw || '').trim()
+  return /^https?:\/\//i.test(s) ? s : ''
+}
+
+function resolveNotionInternalLink(rawUrl, publishedPageMap, currentPageIdNorm) {
+  const raw = String(rawUrl || '').trim()
+  if (!raw) return null
+  const isNotionHost = /^https?:\/\/(www\.)?notion\.(so|site)\//i.test(raw) || raw.startsWith('/')
+  if (!isNotionHost) return null
+
+  const [pathPart, hashPart = ''] = raw.split('#')
+  const cleanPath = pathPart.split('?')[0].replace(/-/g, '').toLowerCase()
+  const hexMatches = cleanPath.match(/[0-9a-f]{32}/g)
+  const targetPageNorm = hexMatches && hexMatches.length > 0 ? hexMatches[hexMatches.length - 1] : ''
+  const targetBlockNorm = normalizeNotionUuid(hashPart)
+
+  if (targetPageNorm && publishedPageMap?.has(targetPageNorm)) {
+    const info = publishedPageMap.get(targetPageNorm)
+    return {
+      internalPageId: info.id,
+      internalBlockId: targetBlockNorm || '',
+      title: info.title || ''
+    }
+  }
+  if (!targetPageNorm && targetBlockNorm && currentPageIdNorm && publishedPageMap?.has(currentPageIdNorm)) {
+    const info = publishedPageMap.get(currentPageIdNorm)
+    return {
+      internalPageId: info.id,
+      internalBlockId: targetBlockNorm,
+      title: info.title || ''
+    }
+  }
+  return null
+}
+
+function autoLinkifyPlainSpan(text, baseAttrs) {
+  const parts = String(text || '').split(/(https?:\/\/[^\s<>()]+[^\s<>().,;!?'"」』】）])/g)
+  const out = []
+  for (let i = 0; i < parts.length; i++) {
+    const seg = parts[i]
+    if (!seg) continue
+    if (i % 2 === 1 && /^https?:\/\//i.test(seg)) {
+      out.push({ ...baseAttrs, text: seg, href: seg })
+    } else {
+      out.push({ ...baseAttrs, text: seg })
+    }
+  }
+  return out
+}
+
+function parseRichText(richTextArr, publishedPageMap, currentPageIdNorm) {
+  if (!Array.isArray(richTextArr)) return []
+  const spans = []
+  for (const t of richTextArr) {
+    const text = t?.plain_text || ''
+    if (!text) continue
+    const ann = t?.annotations || {}
+    const baseAttrs = {}
+    if (ann.bold) baseAttrs.bold = true
+    if (ann.italic) baseAttrs.italic = true
+    if (ann.underline) baseAttrs.underline = true
+    if (ann.strikethrough) baseAttrs.strikethrough = true
+    if (ann.code) baseAttrs.code = true
+
+    let rawHref = t?.href || t?.text?.link?.url || ''
+    if (!rawHref && t?.type === 'mention') {
+      if (t.mention?.type === 'page' && t.mention.page?.id) {
+        const norm = normalizeNotionUuid(t.mention.page.id)
+        if (norm && publishedPageMap?.has(norm)) {
+          spans.push({ ...baseAttrs, text, internalPageId: publishedPageMap.get(norm).id })
+          continue
+        }
+        rawHref = `https://www.notion.so/${norm}`
+      } else if (t.mention?.type === 'link_preview' && t.mention.link_preview?.url) {
+        rawHref = t.mention.link_preview.url
+      } else if (t.mention?.type === 'link_mention' && t.mention.link_mention?.href) {
+        rawHref = t.mention.link_mention.href
+      }
+    }
+
+    if (rawHref) {
+      const internal = resolveNotionInternalLink(rawHref, publishedPageMap, currentPageIdNorm)
+      if (internal) {
+        const span = { ...baseAttrs, text, internalPageId: internal.internalPageId }
+        if (internal.internalBlockId) span.internalBlockId = internal.internalBlockId
+        spans.push(span)
+      } else {
+        const safe = sanitizeSafeUrl(rawHref)
+        spans.push(safe ? { ...baseAttrs, text, href: safe } : { ...baseAttrs, text })
+      }
+    } else if (!baseAttrs.code && /https?:\/\//i.test(text)) {
+      spans.push(...autoLinkifyPlainSpan(text, baseAttrs))
+    } else {
+      spans.push({ ...baseAttrs, text })
+    }
+  }
+  return spans
+}
+
 function getExtFromContentType(ct, url) {
   if (ct) {
     if (ct.includes('webp')) return 'webp'
@@ -102,7 +208,31 @@ async function downloadNotionImage(blockId, rawUrl) {
   return `images/notion/${fileName}`
 }
 
-async function fetchPageBlocks(pageId) {
+async function fetchTableRows(tableBlockId, publishedPageMap, currentPageIdNorm) {
+  const rows = []
+  let cursor = undefined
+  const headers = {
+    Authorization: `Bearer ${NOTION_TOKEN}`,
+    'Notion-Version': '2022-06-28'
+  }
+  do {
+    const qs = cursor ? `?page_size=100&start_cursor=${encodeURIComponent(cursor)}` : '?page_size=100'
+    const res = await fetchWithBackoff(`https://api.notion.com/v1/blocks/${tableBlockId}/children${qs}`, { headers })
+    if (!res.ok) break
+    const data = await res.json()
+    for (const r of data.results || []) {
+      if (r.type !== 'table_row') continue
+      const cells = (r.table_row?.cells || []).map((cellRt) =>
+        parseRichText(cellRt, publishedPageMap, currentPageIdNorm)
+      )
+      rows.push(cells)
+    }
+    cursor = data.has_more ? data.next_cursor : undefined
+  } while (cursor)
+  return rows
+}
+
+async function fetchPageBlocks(pageId, publishedPageMap, currentPageIdNorm = normalizeNotionUuid(pageId), depth = 0) {
   const blocks = []
   let cursor = undefined
   const headers = {
@@ -117,36 +247,114 @@ async function fetchPageBlocks(pageId) {
     const data = await res.json()
     for (const b of data.results || []) {
       const t = b.type
+      const anchorId = `block-${normalizeNotionUuid(b.id)}`
       if (t === 'paragraph') {
         const text = richTextToPlain(b.paragraph?.rich_text)
-        if (text) blocks.push({ id: b.id, type: 'paragraph', text })
+        const rich = parseRichText(b.paragraph?.rich_text, publishedPageMap, currentPageIdNorm)
+        if (text) blocks.push({ id: b.id, anchorId, type: 'paragraph', text, rich })
       } else if (t === 'heading_1' || t === 'heading_2' || t === 'heading_3') {
         const text = richTextToPlain(b[t]?.rich_text)
-        if (text) blocks.push({ id: b.id, type: t, text })
+        const rich = parseRichText(b[t]?.rich_text, publishedPageMap, currentPageIdNorm)
+        if (text) blocks.push({ id: b.id, anchorId, type: t, text, rich })
       } else if (t === 'bulleted_list_item' || t === 'numbered_list_item') {
         const text = richTextToPlain(b[t]?.rich_text)
-        if (text) blocks.push({ id: b.id, type: t, text })
+        const rich = parseRichText(b[t]?.rich_text, publishedPageMap, currentPageIdNorm)
+        if (text) blocks.push({ id: b.id, anchorId, type: t, text, rich })
+      } else if (t === 'to_do') {
+        const text = richTextToPlain(b.to_do?.rich_text)
+        const rich = parseRichText(b.to_do?.rich_text, publishedPageMap, currentPageIdNorm)
+        if (text) blocks.push({ id: b.id, anchorId, type: 'to_do', checked: Boolean(b.to_do?.checked), text, rich })
+      } else if (t === 'toggle') {
+        const text = richTextToPlain(b.toggle?.rich_text)
+        const rich = parseRichText(b.toggle?.rich_text, publishedPageMap, currentPageIdNorm)
+        const children = b.has_children && depth < 2
+          ? await fetchPageBlocks(b.id, publishedPageMap, currentPageIdNorm, depth + 1)
+          : []
+        if (text || children.length > 0) {
+          blocks.push({ id: b.id, anchorId, type: 'toggle', text, rich, children })
+        }
       } else if (t === 'callout') {
         const text = richTextToPlain(b.callout?.rich_text)
-        const icon = b.callout?.icon?.emoji || '💡'
-        if (text) blocks.push({ id: b.id, type: 'callout', icon, text })
+        const rich = parseRichText(b.callout?.rich_text, publishedPageMap, currentPageIdNorm)
+        const icon = b.callout?.icon?.emoji || ''
+        if (text) blocks.push({ id: b.id, anchorId, type: 'callout', icon, text, rich })
       } else if (t === 'quote') {
         const text = richTextToPlain(b.quote?.rich_text)
-        if (text) blocks.push({ id: b.id, type: 'quote', text })
+        const rich = parseRichText(b.quote?.rich_text, publishedPageMap, currentPageIdNorm)
+        if (text) blocks.push({ id: b.id, anchorId, type: 'quote', text, rich })
+      } else if (t === 'code') {
+        const text = richTextToPlain(b.code?.rich_text)
+        if (text) blocks.push({ id: b.id, anchorId, type: 'code', language: b.code?.language || '', text })
       } else if (t === 'divider') {
-        blocks.push({ id: b.id, type: 'divider' })
+        blocks.push({ id: b.id, anchorId, type: 'divider' })
+      } else if (t === 'table') {
+        const rows = await fetchTableRows(b.id, publishedPageMap, currentPageIdNorm)
+        if (rows.length > 0) {
+          blocks.push({
+            id: b.id,
+            anchorId,
+            type: 'table',
+            hasColumnHeader: Boolean(b.table?.has_column_header),
+            hasRowHeader: Boolean(b.table?.has_row_header),
+            rows
+          })
+        }
+      } else if (t === 'bookmark' || t === 'embed' || t === 'link_preview') {
+        const rawUrl = String(b[t]?.url || '').trim()
+        const caption = richTextToPlain(b[t]?.caption)
+        const internal = resolveNotionInternalLink(rawUrl, publishedPageMap, currentPageIdNorm)
+        if (internal) {
+          blocks.push({
+            id: b.id,
+            anchorId,
+            type: 'bookmark',
+            caption: caption || internal.title || '站內公告連結',
+            internalPageId: internal.internalPageId,
+            internalBlockId: internal.internalBlockId || ''
+          })
+        } else {
+          const url = sanitizeSafeUrl(rawUrl)
+          if (url) blocks.push({ id: b.id, anchorId, type: 'bookmark', url, caption })
+        }
+      } else if (t === 'link_to_page') {
+        const targetId = b.link_to_page?.page_id || ''
+        const norm = normalizeNotionUuid(targetId)
+        if (norm && publishedPageMap?.has(norm)) {
+          const info = publishedPageMap.get(norm)
+          blocks.push({
+            id: b.id,
+            anchorId,
+            type: 'link_to_page',
+            title: info.title || '查看相關公告',
+            internalPageId: info.id
+          })
+        } else if (norm) {
+          blocks.push({
+            id: b.id,
+            anchorId,
+            type: 'link_to_page',
+            title: '開啟 Notion 連結頁面',
+            url: `https://www.notion.so/${norm}`
+          })
+        }
+      } else if (t === 'column_list' || t === 'column') {
+        if (b.has_children && depth < 2) {
+          const nested = await fetchPageBlocks(b.id, publishedPageMap, currentPageIdNorm, depth + 1)
+          blocks.push(...nested)
+        }
       } else if (t === 'image') {
         const imgObj = b.image
         const caption = richTextToPlain(imgObj?.caption)
         if (imgObj?.type === 'file' && imgObj.file?.url) {
           try {
             const localSrc = await downloadNotionImage(b.id, imgObj.file.url)
-            blocks.push({ id: b.id, type: 'image', src: localSrc, caption })
+            blocks.push({ id: b.id, anchorId, type: 'image', src: localSrc, caption })
           } catch (err) {
             console.warn(`[sync] Image download failed (${b.id}): ${err.message}`)
           }
         } else if (imgObj?.type === 'external' && imgObj.external?.url) {
-          blocks.push({ id: b.id, type: 'image', src: imgObj.external.url, caption, external: true })
+          const safeUrl = sanitizeSafeUrl(imgObj.external.url)
+          if (safeUrl) blocks.push({ id: b.id, anchorId, type: 'image', src: safeUrl, caption, external: true })
         }
       }
     }
@@ -248,6 +456,15 @@ async function syncNotionAnnouncements() {
 
   try {
     const data = await queryNotionPublishedPages()
+    const publishedPageMap = new Map()
+    for (const page of data.results || []) {
+      const props = page.properties || {}
+      const titleProp = Object.values(props).find((p) => p.type === 'title')
+      const title = richTextToPlain(titleProp?.title) || '未命名公告'
+      const norm = normalizeNotionUuid(page.id)
+      if (norm) publishedPageMap.set(norm, { id: page.id, title })
+    }
+
     const items = []
     for (const page of data.results || []) {
       const props = page.properties || {}
@@ -261,7 +478,7 @@ async function syncNotionAnnouncements() {
       const createdTime = page.created_time || ''
       const explicitSummary = richTextToPlain(props['摘要']?.rich_text).trim()
 
-      const blocks = await fetchPageBlocks(page.id)
+      const blocks = await fetchPageBlocks(page.id, publishedPageMap, normalizeNotionUuid(page.id), 0)
       const plainContent = blocks
         .filter((b) => b.text)
         .map((b) => b.text)

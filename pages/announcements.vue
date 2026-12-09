@@ -25,36 +25,11 @@
         </h1>
         <hr style="border: 0; border-top: 1px solid var(--border); margin: 0 0 18px;" />
 
-        <div v-if="Array.isArray(activeItem.blocks) && activeItem.blocks.length > 0" style="display: flex; flex-direction: column; gap: 10px;">
-          <template v-for="b in activeItem.blocks" :key="b.id">
-            <h2 v-if="b.type === 'heading_1'" style="margin: 14px 0 4px; font-size: 1.25rem;">{{ b.text }}</h2>
-            <h3 v-else-if="b.type === 'heading_2'" style="margin: 12px 0 4px; font-size: 1.12rem;">{{ b.text }}</h3>
-            <h4 v-else-if="b.type === 'heading_3'" style="margin: 8px 0 2px; font-size: 1rem;">{{ b.text }}</h4>
-            <div v-else-if="b.type === 'bulleted_list_item'" style="padding-left: 18px;">• {{ b.text }}</div>
-            <div v-else-if="b.type === 'numbered_list_item'" style="padding-left: 18px;">▪ {{ b.text }}</div>
-            <div v-else-if="b.type === 'callout'" class="alert alert-info" style="margin: 4px 0;">
-              {{ b.icon || '💡' }} {{ b.text }}
-            </div>
-            <blockquote
-              v-else-if="b.type === 'quote'"
-              style="margin: 4px 0; padding: 8px 14px; border-left: 3px solid var(--primary); background: var(--bg); color: var(--muted);"
-            >
-              {{ b.text }}
-            </blockquote>
-            <hr v-else-if="b.type === 'divider'" style="border: 0; border-top: 1px solid var(--border); width: 100%;" />
-            <figure v-else-if="b.type === 'image'" style="margin: 6px 0;">
-              <img
-                :src="resolveImgSrc(b)"
-                :alt="b.caption || activeItem.title"
-                style="max-width: 100%; border-radius: 8px; border: 1px solid var(--border);"
-              />
-              <figcaption v-if="b.caption" style="font-size: 0.85rem; color: var(--muted); margin-top: 4px;">
-                {{ b.caption }}
-              </figcaption>
-            </figure>
-            <p v-else style="margin: 0; white-space: pre-line;">{{ b.text }}</p>
-          </template>
-        </div>
+        <NotionBlockRenderer
+          v-if="Array.isArray(activeItem.blocks) && activeItem.blocks.length > 0"
+          :blocks="activeItem.blocks"
+          :article-title="activeItem.title"
+        />
         <p v-else style="white-space: pre-line; margin: 0; color: var(--text);">
           {{ activeItem.content || activeItem.summary || '（無內文）' }}
         </p>
@@ -146,15 +121,24 @@ const safeExternalUrl = computed(() => {
   return /^https?:\/\//i.test(raw) ? raw : ''
 })
 
-function resolveImgSrc(block: any) {
-  if (!block?.src) return ''
-  if (block.external || /^https?:\/\//.test(block.src)) return block.src
-  return `${base}/${String(block.src).replace(/^\//, '')}`
+function scrollToHashAnchor() {
+  if (!import.meta.client) return
+  const hash = String(route.hash || '').replace(/^#/, '')
+  if (!hash) return
+  nextTick(() => {
+    const el = document.getElementById(hash)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
 }
 
 onMounted(async () => {
   const data = await fetchAnnouncements()
   items.value = data.items || []
+  scrollToHashAnchor()
+})
+
+watch(() => [route.query.id, route.hash], () => {
+  scrollToHashAnchor()
 })
 </script>
 
