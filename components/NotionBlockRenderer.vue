@@ -15,19 +15,34 @@
 
       <div v-else-if="b.type === 'bulleted_list_item'" :id="b.anchorId" class="nb-list">
         <span class="nb-bullet">•</span>
-        <span><NotionRichText :spans="b.rich" :fallback="b.text" /></span>
+        <div class="nb-list-content">
+          <NotionRichText :spans="b.rich" :fallback="b.text" />
+          <div v-if="Array.isArray(b.children) && b.children.length > 0" class="nb-children">
+            <NotionBlockRenderer :blocks="b.children" :article-title="articleTitle" />
+          </div>
+        </div>
       </div>
 
       <div v-else-if="b.type === 'numbered_list_item'" :id="b.anchorId" class="nb-list">
-        <span class="nb-bullet">▪</span>
-        <span><NotionRichText :spans="b.rich" :fallback="b.text" /></span>
+        <span class="nb-bullet nb-num">{{ getNumberedIndex(blocks, b) }}.</span>
+        <div class="nb-list-content">
+          <NotionRichText :spans="b.rich" :fallback="b.text" />
+          <div v-if="Array.isArray(b.children) && b.children.length > 0" class="nb-children">
+            <NotionBlockRenderer :blocks="b.children" :article-title="articleTitle" />
+          </div>
+        </div>
       </div>
 
       <div v-else-if="b.type === 'to_do'" :id="b.anchorId" class="nb-todo">
         <input type="checkbox" :checked="Boolean(b.checked)" disabled aria-label="待辦項目" />
-        <span :style="b.checked ? 'text-decoration: line-through; color: var(--muted);' : ''">
-          <NotionRichText :spans="b.rich" :fallback="b.text" />
-        </span>
+        <div class="nb-list-content">
+          <span :style="b.checked ? 'text-decoration: line-through; color: var(--muted);' : ''">
+            <NotionRichText :spans="b.rich" :fallback="b.text" />
+          </span>
+          <div v-if="Array.isArray(b.children) && b.children.length > 0" class="nb-children">
+            <NotionBlockRenderer :blocks="b.children" :article-title="articleTitle" />
+          </div>
+        </div>
       </div>
 
       <details v-else-if="b.type === 'toggle'" :id="b.anchorId" class="nb-toggle">
@@ -39,13 +54,21 @@
         </div>
       </details>
 
-      <div v-else-if="b.type === 'callout'" :id="b.anchorId" class="alert alert-info" style="margin: 4px 0;">
-        <span v-if="b.icon" style="margin-right: 6px;">{{ b.icon }}</span>
-        <NotionRichText :spans="b.rich" :fallback="b.text" />
+      <div v-else-if="b.type === 'callout'" :id="b.anchorId" class="alert alert-info nb-callout">
+        <div v-if="b.icon || b.text" class="nb-callout-head">
+          <span v-if="b.icon" style="margin-right: 6px;">{{ b.icon }}</span>
+          <NotionRichText :spans="b.rich" :fallback="b.text" />
+        </div>
+        <div v-if="Array.isArray(b.children) && b.children.length > 0" class="nb-callout-children">
+          <NotionBlockRenderer :blocks="b.children" :article-title="articleTitle" />
+        </div>
       </div>
 
       <blockquote v-else-if="b.type === 'quote'" :id="b.anchorId" class="nb-quote">
         <NotionRichText :spans="b.rich" :fallback="b.text" />
+        <div v-if="Array.isArray(b.children) && b.children.length > 0" class="nb-children">
+          <NotionBlockRenderer :blocks="b.children" :article-title="articleTitle" />
+        </div>
       </blockquote>
 
       <pre v-else-if="b.type === 'code'" :id="b.anchorId" class="nb-code"><code>{{ b.text }}</code></pre>
@@ -126,9 +149,14 @@
         </figcaption>
       </figure>
 
-      <p v-else :id="b.anchorId" style="margin: 0; white-space: pre-line;">
-        <NotionRichText :spans="b.rich" :fallback="b.text" />
-      </p>
+      <div v-else :id="b.anchorId">
+        <p v-if="b.text" style="margin: 0; white-space: pre-line;">
+          <NotionRichText :spans="b.rich" :fallback="b.text" />
+        </p>
+        <div v-if="Array.isArray(b.children) && b.children.length > 0" class="nb-children">
+          <NotionBlockRenderer :blocks="b.children" :article-title="articleTitle" />
+        </div>
+      </div>
     </template>
   </div>
 </template>
@@ -151,6 +179,16 @@ function resolveImgSrc(block: any) {
   if (!block?.src) return ''
   if (block.external || /^https?:\/\//.test(block.src)) return block.src
   return `${base}/${String(block.src).replace(/^\//, '')}`
+}
+
+function getNumberedIndex(list: any[], target: any) {
+  const idx = list.indexOf(target)
+  let count = 1
+  for (let i = idx - 1; i >= 0; i--) {
+    if (list[i]?.type === 'numbered_list_item') count++
+    else break
+  }
+  return count
 }
 </script>
 
@@ -184,6 +222,26 @@ function resolveImgSrc(block: any) {
 .nb-bullet {
   color: var(--primary);
   flex-shrink: 0;
+}
+.nb-num {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.nb-list-content {
+  min-width: 0;
+  flex: 1;
+}
+.nb-children {
+  margin-top: 6px;
+}
+.nb-callout {
+  margin: 4px 0;
+}
+.nb-callout-head {
+  font-weight: 500;
+}
+.nb-callout-children {
+  margin-top: 8px;
 }
 .nb-todo {
   display: flex;

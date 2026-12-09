@@ -84,7 +84,8 @@ function sanitizeSafeUrl(raw) {
 function resolveNotionInternalLink(rawUrl, publishedPageMap, currentPageIdNorm) {
   const raw = String(rawUrl || '').trim()
   if (!raw) return null
-  const isNotionHost = /^https?:\/\/(www\.)?notion\.(so|site)\//i.test(raw) || raw.startsWith('/')
+  const isNotionHost =
+    /^https?:\/\/((www|app)\.)?notion\.(so|site|com)\//i.test(raw) || raw.startsWith('/')
   if (!isNotionHost) return null
 
   const [pathPart, hashPart = ''] = raw.split('#')
@@ -251,7 +252,12 @@ async function fetchPageBlocks(pageId, publishedPageMap, currentPageIdNorm = nor
       if (t === 'paragraph') {
         const text = richTextToPlain(b.paragraph?.rich_text)
         const rich = parseRichText(b.paragraph?.rich_text, publishedPageMap, currentPageIdNorm)
-        if (text) blocks.push({ id: b.id, anchorId, type: 'paragraph', text, rich })
+        const children = b.has_children && depth < 4
+          ? await fetchPageBlocks(b.id, publishedPageMap, currentPageIdNorm, depth + 1)
+          : []
+        if (text || children.length > 0) {
+          blocks.push({ id: b.id, anchorId, type: 'paragraph', text, rich, children })
+        }
       } else if (t === 'heading_1' || t === 'heading_2' || t === 'heading_3') {
         const text = richTextToPlain(b[t]?.rich_text)
         const rich = parseRichText(b[t]?.rich_text, publishedPageMap, currentPageIdNorm)
@@ -259,15 +265,25 @@ async function fetchPageBlocks(pageId, publishedPageMap, currentPageIdNorm = nor
       } else if (t === 'bulleted_list_item' || t === 'numbered_list_item') {
         const text = richTextToPlain(b[t]?.rich_text)
         const rich = parseRichText(b[t]?.rich_text, publishedPageMap, currentPageIdNorm)
-        if (text) blocks.push({ id: b.id, anchorId, type: t, text, rich })
+        const children = b.has_children && depth < 4
+          ? await fetchPageBlocks(b.id, publishedPageMap, currentPageIdNorm, depth + 1)
+          : []
+        if (text || children.length > 0) {
+          blocks.push({ id: b.id, anchorId, type: t, text, rich, children })
+        }
       } else if (t === 'to_do') {
         const text = richTextToPlain(b.to_do?.rich_text)
         const rich = parseRichText(b.to_do?.rich_text, publishedPageMap, currentPageIdNorm)
-        if (text) blocks.push({ id: b.id, anchorId, type: 'to_do', checked: Boolean(b.to_do?.checked), text, rich })
+        const children = b.has_children && depth < 4
+          ? await fetchPageBlocks(b.id, publishedPageMap, currentPageIdNorm, depth + 1)
+          : []
+        if (text || children.length > 0) {
+          blocks.push({ id: b.id, anchorId, type: 'to_do', checked: Boolean(b.to_do?.checked), text, rich, children })
+        }
       } else if (t === 'toggle') {
         const text = richTextToPlain(b.toggle?.rich_text)
         const rich = parseRichText(b.toggle?.rich_text, publishedPageMap, currentPageIdNorm)
-        const children = b.has_children && depth < 2
+        const children = b.has_children && depth < 4
           ? await fetchPageBlocks(b.id, publishedPageMap, currentPageIdNorm, depth + 1)
           : []
         if (text || children.length > 0) {
@@ -277,11 +293,21 @@ async function fetchPageBlocks(pageId, publishedPageMap, currentPageIdNorm = nor
         const text = richTextToPlain(b.callout?.rich_text)
         const rich = parseRichText(b.callout?.rich_text, publishedPageMap, currentPageIdNorm)
         const icon = b.callout?.icon?.emoji || ''
-        if (text) blocks.push({ id: b.id, anchorId, type: 'callout', icon, text, rich })
+        const children = b.has_children && depth < 4
+          ? await fetchPageBlocks(b.id, publishedPageMap, currentPageIdNorm, depth + 1)
+          : []
+        if (text || children.length > 0) {
+          blocks.push({ id: b.id, anchorId, type: 'callout', icon, text, rich, children })
+        }
       } else if (t === 'quote') {
         const text = richTextToPlain(b.quote?.rich_text)
         const rich = parseRichText(b.quote?.rich_text, publishedPageMap, currentPageIdNorm)
-        if (text) blocks.push({ id: b.id, anchorId, type: 'quote', text, rich })
+        const children = b.has_children && depth < 4
+          ? await fetchPageBlocks(b.id, publishedPageMap, currentPageIdNorm, depth + 1)
+          : []
+        if (text || children.length > 0) {
+          blocks.push({ id: b.id, anchorId, type: 'quote', text, rich, children })
+        }
       } else if (t === 'code') {
         const text = richTextToPlain(b.code?.rich_text)
         if (text) blocks.push({ id: b.id, anchorId, type: 'code', language: b.code?.language || '', text })
@@ -337,10 +363,13 @@ async function fetchPageBlocks(pageId, publishedPageMap, currentPageIdNorm = nor
             url: `https://www.notion.so/${norm}`
           })
         }
-      } else if (t === 'column_list' || t === 'column') {
-        if (b.has_children && depth < 2) {
-          const nested = await fetchPageBlocks(b.id, publishedPageMap, currentPageIdNorm, depth + 1)
-          blocks.push(...nested)
+      } else if (t === 'column_list' || t === 'column' || t === 'synced_block') {
+        if (depth < 4) {
+          const targetChildId = b.synced_block?.synced_from?.block_id || (b.has_children ? b.id : '')
+          if (targetChildId) {
+            const nested = await fetchPageBlocks(targetChildId, publishedPageMap, currentPageIdNorm, depth + 1)
+            blocks.push(...nested)
+          }
         }
       } else if (t === 'image') {
         const imgObj = b.image
