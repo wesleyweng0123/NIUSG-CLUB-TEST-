@@ -829,9 +829,9 @@
           </section>
 
           <section class="card">
-            <h3 style="margin: 0 0 14px;">Apps Script 配額與其他平台說明</h3>
+            <h3 style="margin: 0 0 14px;">Google Apps Script 配額狀態</h3>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 18px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 14px;">
               <div style="padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);">
                 <div style="font-size: 0.78rem; color: var(--muted); margin-bottom: 2px;">排程觸發器</div>
                 <div class="tabular" style="font-weight: 700; font-size: 1rem;">{{ usageData.appsScript.triggersCount }} / {{ usageData.appsScript.triggersLimit }} 個</div>
@@ -844,6 +844,14 @@
               </div>
             </div>
 
+            <div style="padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); font-size: 0.85rem; color: var(--muted); line-height: 1.7;">
+              <strong style="color: var(--text);">免費額度上限：</strong>單次 API 最長執行 <strong>6 分鐘</strong>；免費帳號排程觸發器每日加總上限 <strong>90 分鐘</strong>；同時並發上限 <strong>30 人</strong>。
+            </div>
+          </section>
+
+          <section class="card">
+            <h3 style="margin: 0 0 14px;">其他平台免費額度與查看方式</h3>
+
             <div class="table-wrap">
               <table>
                 <thead>
@@ -855,14 +863,6 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td><strong>Google Apps Script</strong></td>
-                    <td>6 分鐘／次<br />90 分鐘／天<br />30 人同時並發</td>
-                    <td style="font-size: 0.85rem; color: var(--muted);">
-                      單次 API 最長執行 6 分鐘；免費帳號排程觸發器每日加總上限 90 分鐘。
-                    </td>
-                    <td style="font-size: 0.82rem; color: var(--muted);">已於上方即時監控</td>
-                  </tr>
                   <tr>
                     <td><strong>Notion 工作區空間</strong></td>
                     <td>10 GB</td>
