@@ -816,7 +816,8 @@
                 <ul style="margin: 0 0 10px; padding-left: 18px; line-height: 1.7;">
                   <li><strong>Actions 執行時間：</strong>公開 Repo 免費無上限（單一 Job 最長 6 小時）。</li>
                   <li><strong>Pages 部署頻率：</strong>軟上限 <strong>10 次／小時</strong>（社團資訊與 Notion 公告共用 6 分鐘冷卻，建置時一併下載 Notion 圖片防過期）。</li>
-                  <li><strong>Pages 每月流量：</strong>上限 <strong>100 GB／月</strong>（無開放 API 讀取，需至 GitHub 頁面手動檢視）。</li>
+                  <li><strong>Pages 每月流量：</strong>軟上限 <strong>100 GB／月</strong>（GitHub 官方未提供流量儀表板或 API 查詢，超標時會以 Email 通知）。</li>
+                  <li><strong>Repo 訪客數（間接參考）：</strong>進入專案 GitHub 頁面 → 上方 <code>Insights</code> → 左側 <code>Traffic</code>，可查看專案頁瀏覽與下載趨勢（非網站前端實際 GB 流量）。</li>
                 </ul>
                 <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                   <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/actions" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
@@ -824,6 +825,9 @@
                   </a>
                   <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/settings/pages" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
                     Pages 設定 ↗
+                  </a>
+                  <a href="https://github.com/wesleyweng0123/NIUSG-CLUB-TEST-/graphs/traffic" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
+                    Repo Traffic ↗
                   </a>
                   <a href="https://github.com/settings/billing" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
                     GitHub Billing ↗
