@@ -11,26 +11,17 @@
             <span>{{ busyMap['refresh'] ? '載入中...' : '重新整理' }}</span>
           </button>
           <button
-            class="btn btn-outline btn-sm"
+            class="btn btn-success btn-sm"
             :disabled="!!busyMap['deploy']"
-            title="觸發 GitHub Actions 重建公開網站（每 6 分鐘冷卻鎖定一次，冷卻期間會自動排入待補發佇列）"
+            title="觸發 GitHub Actions 重建公開網站，一併同步最新社團資訊與 Notion 公告（每 6 分鐘冷卻鎖定一次，冷卻期間會自動排入待補發佇列）"
             @click="deployClubChanges"
           >
             <AppIcon name="upload" :size="14" />
-            <span>{{ busyMap['deploy'] ? '同步社團中...' : '立即同步社團資訊' }}</span>
-          </button>
-          <button
-            class="btn btn-success btn-sm"
-            :disabled="syncing || !!busyMap['notion']"
-            title="觸發 GitHub Actions 同步 Notion 最新公告（與社團資訊共用 6 分鐘建置冷卻鎖定）"
-            @click="syncNotion"
-          >
-            <AppIcon name="megaphone" :size="14" />
-            <span>{{ syncing ? '觸發同步中...' : '立即同步 Notion 公告' }}</span>
+            <span>{{ busyMap['deploy'] ? '觸發同步中...' : '立即同步社團與公告' }}</span>
           </button>
         </div>
         <small style="font-size: 0.76rem; color: var(--muted);">
-          ※ 「立即同步社團資訊」與「立即同步 Notion 公告」共用 GitHub Actions 6 分鐘冷卻鎖定，冷卻期間將自動排入佇列補發。
+          ※ 「立即同步社團與公告」會觸發 GitHub Actions 重建公開網站（受 6 分鐘冷卻鎖定保護，冷卻期間將自動排入佇列補發）。
         </small>
       </div>
     </div>
@@ -949,7 +940,7 @@
             <li>點擊下方「前往 Notion 編輯公告」開啟社務部系統公告資料庫。</li>
             <li>新增或修改頁面後，請確認「<strong>狀態</strong>」欄位選為 <strong>已發布</strong>（草稿或下架不會同步至公開網站）。</li>
             <li>依需求填寫「<strong>分類</strong>」、「<strong>日期</strong>」、「<strong>置頂</strong>」與「<strong>外部連結</strong>」，內文可直接插入圖片、標題或清單。</li>
-            <li>系統每 2 小時會自動同步更新；若為急件，編輯完成後可直接點擊下方或右上角的「<strong>立即同步 Notion 公告</strong>」（受 GitHub Actions 6 分鐘冷卻鎖定保護，約 1 至 2 分鐘生效）。</li>
+            <li>系統每 2 小時會自動同步更新；若為急件，編輯完成後可直接點擊下方或右上角的「<strong>立即同步社團與公告</strong>」（受 GitHub Actions 6 分鐘冷卻鎖定保護，約 1 至 2 分鐘生效）。</li>
           </ol>
         </div>
 
@@ -965,11 +956,11 @@
           </a>
           <button
             class="btn btn-success btn-sm"
-            :disabled="syncing || !!busyMap['notion']"
-            @click="syncNotion"
+            :disabled="!!busyMap['deploy']"
+            @click="deployClubChanges"
           >
-            <AppIcon name="megaphone" :size="14" />
-            <span>{{ syncing ? '觸發同步中...' : '立即同步 Notion 公告' }}</span>
+            <AppIcon name="upload" :size="14" />
+            <span>{{ busyMap['deploy'] ? '觸發同步中...' : '立即同步社團與公告' }}</span>
           </button>
           <NuxtLink to="/announcements" class="btn btn-outline btn-sm">
             <span>檢視前台公告與核銷頁</span>
@@ -999,7 +990,7 @@
                 <td><strong>首頁最新系統公告<br />公告與核銷頁面（/announcements）<br />補助經費核銷流程說明</strong></td>
                 <td><span class="badge badge-blue">Notion 資料庫</span></td>
                 <td>
-                  至左側選單「文章與公告發布」開啟 Notion 資料庫編輯，將狀態設為 <strong>已發布</strong> 後每 2 小時自動同步；急件可點右上角 <strong>「立即同步 Notion 公告」</strong>。
+                  至左側選單「文章與公告發布」開啟 Notion 資料庫編輯，將狀態設為 <strong>已發布</strong> 後每 2 小時自動同步；急件可點右上角 <strong>「立即同步社團與公告」</strong>。
                 </td>
               </tr>
               <tr>
@@ -1010,7 +1001,7 @@
               <tr>
                 <td><strong>諮詢預約頁面公告（/consultation）<br />全校社團／活動／器材庫存<br />社務部管理員帳號名單</strong></td>
                 <td><span class="badge">本後台對應分頁</span></td>
-                <td>直接於本後台「諮詢預約」、「社團與活動管理」、「器材借用」或「管理員設定」分頁修改，修改社團資訊後可點右上角 <strong>「立即同步社團資訊」</strong> 重建靜態資料。</td>
+                <td>直接於本後台「諮詢預約」、「社團與活動管理」、「器材借用」或「管理員設定」分頁修改，修改社團資訊後可點右上角 <strong>「立即同步社團與公告」</strong> 重建靜態資料。</td>
               </tr>
             </tbody>
           </table>
