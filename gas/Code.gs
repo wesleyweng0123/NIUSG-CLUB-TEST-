@@ -32,7 +32,8 @@ const SHEETS = {
   CLUB_EVENTS: 'Club_Events',
   CONSULTATIONS: 'Consultations',
   EMAIL_QUEUE: 'Email_Queue',
-  SYSTEM_SETTINGS: 'System_Settings'
+  SYSTEM_SETTINGS: 'System_Settings',
+  MEMBERSHIP_FEES: 'Membership_Fees'
 };
 
 function getProp_(key, fallback) {
@@ -69,7 +70,8 @@ function setupSystem() {
     [SHEETS.CLUB_EVENTS]: ['event_id', 'club_id', 'club_name', 'title', 'event_date', 'location', 'desc', 'image_drive_id', 'created_at'],
     [SHEETS.CONSULTATIONS]: ['consult_id', 'queue_no', 'type', 'club_or_name', 'email', 'phone', 'topic', 'slot_1', 'slot_2', 'slot_3', 'slot_4', 'slot_5', 'confirmed_slot', 'calendar_event_id', 'status', 'admin_note', 'created_at'],
     [SHEETS.EMAIL_QUEUE]: ['mail_id', 'to', 'subject', 'body', 'status', 'sent_at', 'created_at'],
-    [SHEETS.SYSTEM_SETTINGS]: ['setting_key', 'setting_value', 'updated_at']
+    [SHEETS.SYSTEM_SETTINGS]: ['setting_key', 'setting_value', 'updated_at'],
+    [SHEETS.MEMBERSHIP_FEES]: ['student_id', 'name', 'dept', 'grade', 'fee', 'card_issued', 'updated_at']
   };
 
   Object.keys(schema).forEach(function (name) {
@@ -280,6 +282,10 @@ function doPost(e) {
       return jsonOut_({ ok: false, error: user.error, code: 'UNAUTHORIZED' });
     }
 
+    if (action === 'queryMyMembershipFee') {
+      return jsonOut_(queryMyMembershipFee_(user.email));
+    }
+
     if (action === 'whoami') {
       if (!user.isAdmin && !user.club) {
         return jsonOut_({
@@ -399,6 +405,23 @@ function doPost(e) {
       case 'adminCleanupSheets':
         requireAdmin();
         return jsonOut_(adminCleanupSheets_(payload));
+
+      // --- 學生會費與宜大卡查詢管理 (/membership) ---
+      case 'adminListMemberships':
+        requireAdmin();
+        return jsonOut_(adminListMemberships_());
+      case 'adminUpsertMembership':
+        requireAdmin();
+        return jsonOut_(adminUpsertMembership_(payload));
+      case 'adminToggleMembershipCard':
+        requireAdmin();
+        return jsonOut_(adminToggleMembershipCard_(payload));
+      case 'adminRemoveMembership':
+        requireAdmin();
+        return jsonOut_(adminRemoveMembership_(payload));
+      case 'adminImportMemberships':
+        requireAdmin();
+        return jsonOut_(adminImportMemberships_(payload));
 
       default:
         return jsonOut_({ ok: false, error: 'Unknown action: ' + action });
@@ -2083,6 +2106,279 @@ function adminCleanupSheets_(payload) {
       deletedCount: deletedCount,
       compactedCells: compactedCells,
       message: '清理完成：共刪除 ' + deletedCount + ' 筆歷史資料列，並釋放 ' + compactedCells.toLocaleString() + ' 個空白儲存格！'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ==================== 學生會費與宜大卡查詢模組 (/membership) ====================
+const MEMBERSHIP_HEADERS_ = ['student_id', 'name', 'dept', 'grade', 'fee', 'card_issued', 'updated_at'];
+
+function ensureMembershipSheet_() {
+  const ss = getSpreadsheet_();
+  let sheet = ss.getSheetByName(SHEETS.MEMBERSHIP_FEES);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEETS.MEMBERSHIP_FEES);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(MEMBERSHIP_HEADERS_);
+  }
+  return sheet;
+}
+
+function normalizeStudentId_(raw) {
+  return String(raw || '').trim().toUpperCase();
+}
+
+function extractStudentIdFromEmail_(email) {
+  const lower = String(email || '').trim().toLowerCase();
+  const domain = '@ems.niu.edu.tw';
+  if (!lower.endsWith(domain)) {
+    return '';
+  }
+  const local = lower.slice(0, -domain.length).trim();
+  if (!local) return '';
+  return local.charAt(0).toUpperCase() + local.slice(1);
+}
+
+/**
+ * 學生端查詢本人會費與宜大卡狀態：
+ * 1. 強制驗證 @ems.niu.edu.tw 網域
+ * 2. 自動去掉網域並將首字母轉大寫（如 b1132025 -> B1132025）
+ * 3. 嚴格僅回傳本人單筆資料，且不回傳繳費金額（fee）與其他任何學生資料
+ */
+function queryMyMembershipFee_(email) {
+  const lowerEmail = String(email || '').trim().toLowerCase();
+  const studentId = extractStudentIdFromEmail_(lowerEmail);
+  if (!studentId) {
+    return {
+      ok: false,
+      code: 'INVALID_DOMAIN',
+      error: '請使用國立宜蘭大學學校信箱（@ems.niu.edu.tw）登入查詢。目前登入帳號：' + lowerEmail
+    };
+  }
+
+  ensureMembershipSheet_();
+  const rows = readSheetObjects_(SHEETS.MEMBERSHIP_FEES);
+  const target = studentId.toUpperCase();
+  const hit = rows.find(function (r) {
+    return normalizeStudentId_(r.student_id) === target;
+  });
+
+  if (!hit) {
+    return {
+      ok: true,
+      email: lowerEmail,
+      student_id: studentId,
+      found: false,
+      record: null
+    };
+  }
+
+  return {
+    ok: true,
+    email: lowerEmail,
+    student_id: studentId,
+    found: true,
+    record: {
+      student_id: normalizeStudentId_(hit.student_id),
+      name: String(hit.name || '').trim(),
+      dept: String(hit.dept || '').trim(),
+      grade: String(hit.grade || '').trim(),
+      card_issued: Number(hit.card_issued) === 1 || String(hit.card_issued).toLowerCase() === 'true' ? 1 : 0,
+      updated_at: String(hit.updated_at || '')
+    }
+  };
+}
+
+function buildMembershipStats_(items) {
+  let issued = 0;
+  let totalFee = 0;
+  items.forEach(function (m) {
+    if (Number(m.card_issued) === 1) issued++;
+    totalFee += Number(m.fee) || 0;
+  });
+  return {
+    total: items.length,
+    issued: issued,
+    pending: items.length - issued,
+    totalFee: totalFee
+  };
+}
+
+function adminListMemberships_() {
+  ensureMembershipSheet_();
+  const rows = readSheetObjects_(SHEETS.MEMBERSHIP_FEES);
+  const items = rows.map(function (r) {
+    return {
+      student_id: normalizeStudentId_(r.student_id),
+      name: String(r.name || '').trim(),
+      dept: String(r.dept || '').trim(),
+      grade: String(r.grade || '').trim(),
+      fee: Number(r.fee) || 0,
+      card_issued: Number(r.card_issued) === 1 || String(r.card_issued).toLowerCase() === 'true' ? 1 : 0,
+      updated_at: String(r.updated_at || '')
+    };
+  }).filter(function (m) { return !!m.student_id; });
+
+  return {
+    ok: true,
+    items: items,
+    stats: buildMembershipStats_(items)
+  };
+}
+
+function adminUpsertMembership_(payload) {
+  const studentId = normalizeStudentId_(payload.student_id);
+  const name = String(payload.name || '').trim();
+  if (!studentId || !name) {
+    throw new Error('學號與姓名為必填欄位。');
+  }
+  const dept = String(payload.dept || '').trim();
+  const grade = String(payload.grade || '').trim();
+  const fee = Math.max(0, Number(payload.fee) || 0);
+  const cardIssued = Number(payload.card_issued) === 1 || payload.card_issued === true ? 1 : 0;
+  const nowIso = new Date().toISOString();
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = ensureMembershipSheet_();
+    const rows = readSheetObjects_(SHEETS.MEMBERSHIP_FEES);
+    const hit = rows.find(function (r) { return normalizeStudentId_(r.student_id) === studentId; });
+    const rowData = [studentId, name, dept, grade, fee, cardIssued, nowIso];
+    if (hit) {
+      sheet.getRange(hit._rowIndex, 1, 1, MEMBERSHIP_HEADERS_.length).setValues([rowData]);
+    } else {
+      sheet.appendRow(rowData);
+    }
+    return {
+      ok: true,
+      updated: !!hit,
+      message: (hit ? '已更新會員 ' : '已新增會員 ') + studentId + ' ' + name
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminToggleMembershipCard_(payload) {
+  const studentId = normalizeStudentId_(payload.student_id);
+  if (!studentId) throw new Error('缺少學號。');
+  const nowIso = new Date().toISOString();
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = ensureMembershipSheet_();
+    const rows = readSheetObjects_(SHEETS.MEMBERSHIP_FEES);
+    const hit = rows.find(function (r) { return normalizeStudentId_(r.student_id) === studentId; });
+    if (!hit) throw new Error('找不到該學號紀錄：' + studentId);
+    const cur = Number(hit.card_issued) === 1 || String(hit.card_issued).toLowerCase() === 'true' ? 1 : 0;
+    const next = payload.card_issued !== undefined
+      ? (Number(payload.card_issued) === 1 || payload.card_issued === true ? 1 : 0)
+      : (cur === 1 ? 0 : 1);
+    sheet.getRange(hit._rowIndex, 6, 1, 2).setValues([[next, nowIso]]);
+    return {
+      ok: true,
+      student_id: studentId,
+      card_issued: next,
+      updated_at: nowIso
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminRemoveMembership_(payload) {
+  const studentId = normalizeStudentId_(payload.student_id);
+  if (!studentId) throw new Error('缺少學號。');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = ensureMembershipSheet_();
+    const rows = readSheetObjects_(SHEETS.MEMBERSHIP_FEES);
+    const hit = rows.find(function (r) { return normalizeStudentId_(r.student_id) === studentId; });
+    if (!hit) throw new Error('找不到該學號紀錄：' + studentId);
+    sheet.deleteRow(hit._rowIndex);
+    return {
+      ok: true,
+      message: '已移除會員 ' + studentId
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminImportMemberships_(payload) {
+  const incoming = Array.isArray(payload.rows) ? payload.rows : [];
+  const mode = payload.mode === 'replace' ? 'replace' : 'merge';
+  if (incoming.length === 0) throw new Error('匯入名單為空，請確認 CSV 格式。');
+  if (incoming.length > 5000) throw new Error('單次匯入上限為 5,000 筆。');
+
+  const nowIso = new Date().toISOString();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sheet = ensureMembershipSheet_();
+    const map = {};
+    const order = [];
+
+    if (mode === 'merge') {
+      const existing = readSheetObjects_(SHEETS.MEMBERSHIP_FEES);
+      existing.forEach(function (r) {
+        const sid = normalizeStudentId_(r.student_id);
+        if (!sid) return;
+        map[sid] = [
+          sid,
+          String(r.name || '').trim(),
+          String(r.dept || '').trim(),
+          String(r.grade || '').trim(),
+          Number(r.fee) || 0,
+          Number(r.card_issued) === 1 || String(r.card_issued).toLowerCase() === 'true' ? 1 : 0,
+          String(r.updated_at || nowIso)
+        ];
+        order.push(sid);
+      });
+    }
+
+    let importedCount = 0;
+    incoming.forEach(function (item) {
+      const sid = normalizeStudentId_(item.student_id || item.id);
+      const name = String(item.name || '').trim();
+      if (!sid || !name) return;
+      const row = [
+        sid,
+        name,
+        String(item.dept || item.department || '').trim(),
+        String(item.grade || '').trim(),
+        Math.max(0, Number(item.fee !== undefined ? item.fee : item.feePaid) || 0),
+        Number(item.card_issued !== undefined ? item.card_issued : item.cardIssued) === 1 || item.card_issued === true || item.cardIssued === true ? 1 : 0,
+        nowIso
+      ];
+      if (!map[sid]) order.push(sid);
+      map[sid] = row;
+      importedCount++;
+    });
+
+    if (importedCount === 0) throw new Error('CSV 中未找到有效的學號與姓名資料。');
+
+    const finalValues = [MEMBERSHIP_HEADERS_];
+    order.forEach(function (sid) {
+      if (map[sid]) finalValues.push(map[sid]);
+    });
+
+    sheet.clearContents();
+    sheet.getRange(1, 1, finalValues.length, MEMBERSHIP_HEADERS_.length).setValues(finalValues);
+
+    return {
+      ok: true,
+      mode: mode,
+      imported: importedCount,
+      total: finalValues.length - 1,
+      message: (mode === 'replace' ? '已整批覆蓋匯入 ' : '已合併更新 ') + importedCount + ' 筆，目前共 ' + (finalValues.length - 1) + ' 筆。'
     };
   } finally {
     lock.releaseLock();
