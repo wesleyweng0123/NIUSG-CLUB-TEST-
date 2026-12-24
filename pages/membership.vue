@@ -3,11 +3,11 @@
     <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 14px;">
       <div>
         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;">
-          <span class="badge badge-blue">115學年度</span>
+          <span class="badge badge-blue">{{ membershipTerm }}</span>
           <span style="font-size: 0.78rem; color: var(--muted); letter-spacing: 0.04em;">NIU STUDENT ASSOCIATION</span>
         </div>
         <h1 style="margin: 0;">會費繳納與宜大卡領取狀態查詢</h1>
-        <p style="margin: 6px 0 0;">使用學校 Google 信箱（<code>@ems.niu.edu.tw</code>）驗證身分後，僅查詢並顯示本人狀態。</p>
+        <p style="margin: 6px 0 0;">登入學校 Google 帳號，快速查詢本人的會費與宜大卡狀態。</p>
       </div>
 
       <div class="view-switcher" role="tablist" aria-label="查詢與管理切換">
@@ -35,23 +35,19 @@
     <!-- ==================== VIEW 1: 學生本人查詢 ==================== -->
     <section v-show="activeTab === 'student'" style="display: grid; gap: 20px;">
       <div class="card">
-        <div style="display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px;">
-          <div class="icon-box">
+        <div style="text-align: center; max-width: 560px; margin: 0 auto;">
+          <div class="icon-box" style="margin: 0 auto 12px;">
             <AppIcon name="shield" :size="20" />
           </div>
-          <div>
-            <h2 style="margin: 0 0 6px; font-size: 1.15rem;">使用學校 Google 帳號驗證查詢</h2>
-            <p style="margin: 0; color: var(--muted); font-size: 0.92rem; line-height: 1.7;">
-              本系統僅透過 Google 登入驗證您的學校信箱（<code>@ems.niu.edu.tw</code>），並於後端自動去掉網域後將首字母轉為大寫（例如：
-              <code>b1132025@ems.niu.edu.tw</code> → <code>B1132025</code>、<code>r1132025@ems.niu.edu.tw</code> → <code>R1132025</code>），
-              <strong>僅回傳您本人的會費繳納資格與宜大卡領取狀態</strong>。本系統不會儲存您的密碼、不會顯示繳費金額，也無法查詢或取得其他人的資料。
-            </p>
-          </div>
+          <h2 style="margin: 0 0 8px; font-size: 1.15rem;">使用學校 Google 帳號驗證查詢</h2>
+          <p style="margin: 0; color: var(--muted); font-size: 0.92rem; line-height: 1.7;">
+            Google 登入僅用於驗證您的學校身分（<code>@ems.niu.edu.tw</code>），以查詢您本人的會費繳納與宜大卡領取狀態。系統不會儲存密碼，也無法查看他人的資料。
+          </p>
         </div>
 
         <div class="auth-action-bar">
           <div v-if="studentLoading" style="font-size: 0.92rem; color: var(--muted);">
-            正在向 Google 驗證身分並查詢本人資料...
+            正在驗證身分並查詢本人資料...
           </div>
           <template v-else>
             <div ref="studentGoogleBtnRef" class="google-btn-slot"></div>
@@ -84,7 +80,7 @@
             </h2>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <span v-if="studentResult.found" class="badge badge-green">115學年已繳費會員</span>
+            <span v-if="studentResult.found" class="badge badge-green">{{ membershipTerm }}已繳費會員</span>
             <span v-else class="badge badge-yellow">查無繳費紀錄</span>
             <span
               v-if="studentResult.found && studentResult.record?.card_issued === 1"
@@ -131,17 +127,17 @@
             style="margin: 16px 0 0;"
           >
             <template v-if="studentResult.record.card_issued === 1">
-              您已完成 115 學年學生會費繳納，並已領取宜大卡。
+              您已完成 {{ membershipTerm }}學生會費繳納，並已領取宜大卡。
             </template>
             <template v-else>
-              您已具備 115 學年會員資格，但尚未領取宜大卡。請攜帶<strong>學生證</strong>至學生活動中心學生會辦公室領取。
+              您已具備 {{ membershipTerm }}會員資格，但尚未領取宜大卡。請攜帶<strong>學生證</strong>至學生活動中心學生會辦公室領取。
             </template>
           </div>
         </template>
 
         <template v-else>
           <div class="alert alert-info" style="margin: 0;">
-            目前在 115 學年學生會已繳費名冊中查無學號 <strong>{{ studentResult.student_id }}</strong> 的紀錄。
+            目前在 {{ membershipTerm }}學生會已繳費名冊中查無學號 <strong>{{ studentResult.student_id }}</strong> 的紀錄。
             若您已完成繳費，請攜帶<strong>繳費收據或轉帳證明</strong>與<strong>學生證</strong>至學生活動中心學生會辦公室核對補登。
           </div>
         </template>
@@ -153,7 +149,7 @@
           <div class="guide-col">
             <div class="guide-eyebrow">01 / MEMBERSHIP</div>
             <h3>會費繳納資格確認</h3>
-            <p>凡列入 115 學年學生會已繳費名冊者，皆享有特約商店折扣、活動優先報名及會員專屬權益。</p>
+            <p>凡列入 {{ membershipTerm }}學生會已繳費名冊者，皆享有特約商店折扣、活動優先報名及會員專屬權益。</p>
           </div>
           <div class="guide-col">
             <div class="guide-eyebrow">02 / NIU CARD</div>
@@ -186,10 +182,23 @@
         <div class="card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
           <div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px;">
-              <span class="badge badge-blue">115學年度</span>
+              <span class="badge badge-blue">{{ membershipTerm }}</span>
               <span style="font-size: 0.82rem; color: var(--muted);" class="tabular">共 {{ adminStats.total }} 筆資料</span>
             </div>
             <h2 style="margin: 0; font-size: 1.1rem;">學生會費與宜大卡發卡核銷後台</h2>
+            <div style="display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap;">
+              <label style="font-size: 0.82rem; color: var(--muted);">顯示學期：</label>
+              <input
+                v-model="termInput"
+                type="text"
+                maxlength="32"
+                placeholder="例如 115學年度 或 115-1"
+                style="padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.84rem; width: 170px;"
+              />
+              <button type="button" class="btn btn-outline btn-sm" :disabled="savingTerm" @click="saveMembershipTerm">
+                {{ savingTerm ? '儲存中...' : '儲存學期' }}
+              </button>
+            </div>
           </div>
 
           <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
@@ -233,7 +242,7 @@
           <div class="card kpi-card">
             <div class="kpi-label">已繳費總會員數</div>
             <div class="kpi-value tabular">{{ adminStats.total }} <span>人</span></div>
-            <div class="kpi-sub">115學年合格已繳費會員</div>
+            <div class="kpi-sub">{{ membershipTerm }}合格已繳費會員</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-label">已領取宜大卡</div>
@@ -497,10 +506,14 @@ interface StudentQueryResult {
 
 const config = useRuntimeConfig()
 const { callGas } = useGasApi()
+const { fetchSiteData } = useStaticData()
 const { isAdmin } = useAuth()
 
 const activeTab = ref<'student' | 'admin'>('student')
 const toast = ref('')
+const membershipTerm = ref('115學年度')
+const termInput = ref('115學年度')
+const savingTerm = ref(false)
 
 // ==================== 學生查詢狀態（獨立 Google Sign-In） ====================
 const studentGoogleBtnRef = ref<HTMLElement | null>(null)
@@ -649,14 +662,40 @@ async function loadAdminMemberships() {
   adminLoading.value = true
   adminError.value = ''
   try {
-    const res = await callGas<{ ok: boolean; items: MembershipRecord[]; stats: typeof adminStats }>('adminListMemberships')
+    const res = await callGas<{ ok: boolean; items: MembershipRecord[]; stats: typeof adminStats; membershipTerm?: string }>('adminListMemberships')
     adminItems.value = Array.isArray(res.items) ? res.items : []
+    if (res.membershipTerm) {
+      membershipTerm.value = res.membershipTerm
+      termInput.value = res.membershipTerm
+    }
     recomputeStats()
     if (adminPage.value > totalPages.value) adminPage.value = totalPages.value
   } catch (err: any) {
     adminError.value = err?.message || '無法載入會員名冊。'
   } finally {
     adminLoading.value = false
+  }
+}
+
+async function saveMembershipTerm() {
+  const next = termInput.value.trim()
+  if (!next) {
+    adminError.value = '請輸入要顯示的學年度／學期。'
+    return
+  }
+  savingTerm.value = true
+  adminError.value = ''
+  try {
+    const res = await callGas<{ ok: boolean; membershipTerm: string; message: string }>('adminUpdateMembershipTerm', {
+      membershipTerm: next
+    })
+    membershipTerm.value = res.membershipTerm
+    termInput.value = res.membershipTerm
+    showToast(res.message || `已更新顯示學期為「${res.membershipTerm}」`)
+  } catch (err: any) {
+    adminError.value = err?.message || '更新顯示學期失敗。'
+  } finally {
+    savingTerm.value = false
   }
 }
 
@@ -866,7 +905,7 @@ function downloadCsvTemplate() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = '115學年會員名冊_匯入範本.csv'
+  a.download = `${membershipTerm.value}學生會會員名冊_匯入範本.csv`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
@@ -890,7 +929,7 @@ function exportMembersCsv() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `115學年學生會會員名單_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.csv`
+  a.download = `${membershipTerm.value}學生會會員名單_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.csv`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
@@ -898,8 +937,26 @@ function exportMembersCsv() {
   showToast(`已匯出最新 CSV 名單（共 ${adminItems.value.length} 筆）`)
 }
 
+async function loadMembershipTerm() {
+  try {
+    const site = await fetchSiteData()
+    if ((site as any)?.membershipTerm) {
+      membershipTerm.value = (site as any).membershipTerm
+      termInput.value = (site as any).membershipTerm
+    }
+  } catch {}
+  try {
+    const cfg = await callGas<{ ok: boolean; membershipTerm?: string }>('getPublicConfig')
+    if (cfg.membershipTerm) {
+      membershipTerm.value = cfg.membershipTerm
+      termInput.value = cfg.membershipTerm
+    }
+  } catch {}
+}
+
 onMounted(() => {
   renderStudentGoogleButton()
+  loadMembershipTerm()
 })
 </script>
 
@@ -940,13 +997,16 @@ onMounted(() => {
 }
 .auth-action-bar {
   display: flex;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 12px;
-  flex-wrap: wrap;
-  padding-top: 8px;
+  padding-top: 18px;
 }
 .google-btn-slot {
   min-height: 42px;
+  display: flex;
+  justify-content: center;
 }
 .mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

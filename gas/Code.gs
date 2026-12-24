@@ -237,6 +237,7 @@ function doGet(e) {
         generatedAt: new Date().toISOString(),
         bulletinFolderId: getProp_('DRIVE_BULLETIN_FOLDER_ID'),
         consultationNotice: getSetting_('consultation_notice', ''),
+        membershipTerm: getSetting_('membership_term', '115學年度'),
         bookedConsultSlots: getPublicBookedConsultSlots_(),
         whitelist: getPublicWhitelist_(),
         clubs: getPublicClubs_(),
@@ -265,6 +266,7 @@ function doPost(e) {
         ok: true,
         bulletinFolderId: getProp_('DRIVE_BULLETIN_FOLDER_ID'),
         consultationNotice: getSetting_('consultation_notice', ''),
+        membershipTerm: getSetting_('membership_term', '115學年度'),
         bookedConsultSlots: getPublicBookedConsultSlots_(),
         whitelist: getPublicWhitelist_()
       });
@@ -422,6 +424,9 @@ function doPost(e) {
       case 'adminImportMemberships':
         requireAdmin();
         return jsonOut_(adminImportMemberships_(payload));
+      case 'adminUpdateMembershipTerm':
+        requireAdmin();
+        return jsonOut_(adminUpdateMembershipTerm_(payload));
 
       default:
         return jsonOut_({ ok: false, error: 'Unknown action: ' + action });
@@ -2225,7 +2230,19 @@ function adminListMemberships_() {
   return {
     ok: true,
     items: items,
-    stats: buildMembershipStats_(items)
+    stats: buildMembershipStats_(items),
+    membershipTerm: getSetting_('membership_term', '115學年度')
+  };
+}
+
+function adminUpdateMembershipTerm_(payload) {
+  const term = String(payload.membershipTerm || '').trim().slice(0, 32);
+  if (!term) throw new Error('請輸入要顯示的學年度／學期。');
+  setSetting_('membership_term', term);
+  return {
+    ok: true,
+    membershipTerm: term,
+    message: '已將顯示學期更新為「' + term + '」'
   };
 }
 
