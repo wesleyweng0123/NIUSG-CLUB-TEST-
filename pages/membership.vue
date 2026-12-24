@@ -218,7 +218,7 @@
               <span>下載 CSV 範本</span>
             </button>
 
-            <select v-model="importMode" style="padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 0.82rem;">
+            <select v-model="importMode" style="width: auto; max-width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 0.82rem;">
               <option value="merge">匯入模式：合併更新</option>
               <option value="replace">匯入模式：整批覆蓋</option>
             </select>
@@ -264,12 +264,12 @@
         <!-- 搜尋、篩選與表格 -->
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
-            <div style="position: relative; flex: 1; min-width: 220px; max-width: 420px;">
+            <div style="position: relative; flex: 1 1 220px; min-width: 0; width: 100%; max-width: 420px;">
               <input
                 v-model="adminSearch"
                 type="text"
                 placeholder="搜尋學號、姓名或系所..."
-                style="width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem; background: var(--bg);"
+                style="width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem; background: var(--bg); box-sizing: border-box;"
               />
             </div>
 
@@ -961,6 +961,30 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.membership-page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+.membership-page section,
+.membership-page .card,
+.membership-page .kpi-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.membership-page .table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.membership-page .table-wrap th,
+.membership-page .table-wrap td {
+  white-space: nowrap;
+}
 .view-switcher {
   display: inline-flex;
   padding: 4px;
@@ -1129,7 +1153,7 @@ onMounted(() => {
 }
 @media (max-width: 900px) {
   .kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .guide-grid {
     grid-template-columns: 1fr;
@@ -1138,6 +1162,12 @@ onMounted(() => {
 @media (max-width: 640px) {
   .form-row-2 {
     grid-template-columns: 1fr;
+  }
+  .kpi-card {
+    padding: 12px;
+  }
+  .kpi-value {
+    font-size: 1.35rem;
   }
 }
 </style>
