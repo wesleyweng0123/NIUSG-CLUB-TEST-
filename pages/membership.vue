@@ -204,6 +204,11 @@
               <input type="file" accept=".csv,text/csv" style="display: none;" @change="handleCsvUpload" />
             </label>
 
+            <button type="button" class="btn btn-outline btn-sm" @click="downloadCsvTemplate">
+              <AppIcon name="file-text" :size="14" />
+              <span>下載 CSV 範本</span>
+            </button>
+
             <select v-model="importMode" style="padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 0.82rem;">
               <option value="merge">匯入模式：合併更新</option>
               <option value="replace">匯入模式：整批覆蓋</option>
@@ -847,6 +852,26 @@ async function handleCsvUpload(e: Event) {
     adminLoading.value = false
     input.value = ''
   }
+}
+
+function downloadCsvTemplate() {
+  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+  const headers = ['student_id', 'name', 'dept', 'grade', 'fee', 'card_issued']
+  const sampleRows = [
+    [esc('B1541001'), esc('範例小明'), esc('電機工程學系'), esc('一年級'), 750, 0].join(','),
+    [esc('R1541002'), esc('範例小華'), esc('資訊工程學系'), esc('二年級'), 750, 1].join(',')
+  ]
+  const csv = '\uFEFF' + [headers.join(','), ...sampleRows].join('\r\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = '115學年會員名冊_匯入範本.csv'
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+  showToast('已下載 CSV 匯入範本（card_issued：0=尚未領取，1=已領取）')
 }
 
 function exportMembersCsv() {
